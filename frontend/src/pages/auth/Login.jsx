@@ -300,7 +300,7 @@ export default function Login() {
         paddingTop: 20
       }}>
         Don't have an account yet?{' '}
-        <Link to="/register" style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>
+        <Link to="/register" state={location.state} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>
           Create account
         </Link>
       </div>

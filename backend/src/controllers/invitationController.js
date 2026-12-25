@@ -8,6 +8,7 @@ const User = require('../models/User');
 const emailService = require('../services/emailService');
 const { createNotification } = require('../services/notificationService');
 const { log } = require('../services/auditService');
+const { buildInvitationAcceptUrl } = require('../utils/frontendUrl');
 
 // POST /api/projects/:projectId/invitations
 // Team leader sends email invitation to join the project
@@ -75,9 +76,8 @@ exports.sendInvitation = async (req, res, next) => {
       expiresAt,
     });
 
-    // Build canonical frontend invitation URL (raw token is never stored in DB or logged)
-    const frontendUrl = (process.env.FRONTEND_URL || 'https://secure-team.vercel.app').replace(/\/+$/, '');
-    const inviteUrl = `${frontendUrl}/invitations?token=${rawToken}&action=accept`;
+    // Build canonical validated frontend invitation URL (raw token is never stored in DB or logged)
+    const inviteUrl = buildInvitationAcceptUrl(rawToken);
 
     // Attempt email invitation through the configured provider (SMTP or Gmail API)
     const emailResult = await emailService.sendProjectInvitationEmail({
@@ -230,8 +230,7 @@ exports.resendInvitation = async (req, res, next) => {
     // Generate fresh secure token (invalidates previous token)
     const { rawToken, tokenHash } = ProjectInvitation.generateToken();
     const newExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // fresh 48 hours
-    const frontendUrl = (process.env.FRONTEND_URL || 'https://secure-team.vercel.app').replace(/\/+$/, '');
-    const inviteUrl = `${frontendUrl}/invitations?token=${rawToken}&action=accept`;
+    const inviteUrl = buildInvitationAcceptUrl(rawToken);
 
     // Send new invitation email through the active provider (SMTP or Gmail API)
     const emailResult = await emailService.sendProjectInvitationEmail({

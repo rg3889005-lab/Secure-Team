@@ -9,6 +9,12 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config();
 
 const nodemailer = require('nodemailer');
+const {
+  buildInvitationAcceptUrl,
+  buildInvitationRejectUrl,
+  buildPasswordResetUrl,
+  buildVerifyEmailUrl,
+} = require('../utils/frontendUrl');
 
 let transporter = null;
 let customTransporter = null;
@@ -541,9 +547,8 @@ const sendProjectInvitationEmail = async ({
   token,
   expiresAt,
 }) => {
-  const frontendUrl = (process.env.FRONTEND_URL || 'https://secure-team.vercel.app').replace(/\/+$/, '');
-  const acceptUrl = `${frontendUrl}/invitations?token=${token}&action=accept`;
-  const rejectUrl = `${frontendUrl}/invitations?token=${token}&action=reject`;
+  const acceptUrl = buildInvitationAcceptUrl(token);
+  const rejectUrl = buildInvitationRejectUrl(token);
 
   const roleDisplay = projectRole === 'team-leader' ? 'Team Leader' : 'Team Member';
   const roleBadgeBg = projectRole === 'team-leader' ? '#fef3c7' : '#e0e7ff';
@@ -696,6 +701,7 @@ const sendProjectInvitationEmail = async ({
 };
 
 const sendVerificationEmail = async (to, name, code) => {
+  const verifyUrl = buildVerifyEmailUrl();
   return sendEmail({
     to,
     subject: 'Verify Your Email — Secure-Team Workspace',
@@ -714,6 +720,9 @@ const sendVerificationEmail = async (to, name, code) => {
               <p style="color:#64748b; margin:0 0 8px; font-size:14px;">Your verification code:</p>
               <span style="font-size:36px; font-weight:700; letter-spacing:8px; color:#6366f1;">${code}</span>
             </div>
+            <p style="text-align:center; margin:20px 0;">
+              <a href="${verifyUrl}" style="display:inline-block; background:#4f46e5; color:#fff; text-decoration:none; padding:12px 24px; border-radius:8px; font-weight:600; font-size:14px;">Open Verification Page</a>
+            </p>
             <p style="color:#94a3b8; font-size:14px;">This code expires in <strong>15 minutes</strong>. Do not share it with anyone.</p>
           </div>
           <div style="background:#f8fafc; padding:20px; text-align:center; border-top:1px solid #e2e8f0;">
@@ -727,8 +736,7 @@ const sendVerificationEmail = async (to, name, code) => {
 };
 
 const sendPasswordResetEmail = async (to, name, token) => {
-  const frontendUrl = process.env.FRONTEND_URL || 'https://secure-team.vercel.app';
-  const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
+  const resetUrl = buildPasswordResetUrl(token);
   return sendEmail({
     to,
     subject: 'Reset Your Password — Secure-Team Workspace',

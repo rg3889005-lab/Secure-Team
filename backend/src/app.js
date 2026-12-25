@@ -36,6 +36,7 @@ const adminRoutes = require('./routes/admin');
 const { buildOpenApiSpec } = require('./docs/openapi');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
 const connectDB = require('./config/database');
+const { getFrontendUrl } = require('./utils/frontendUrl');
 
 const app = express();
 
@@ -137,7 +138,7 @@ app.get('/', (req, res) => {
     name: 'Secure-Team 2.0 API',
     version: '2.0.0',
     message: 'Secure-Team 2.0 Workspace API is running.',
-    frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+    frontendUrl: getFrontendUrl(),
     health: '/health',
     readiness: '/ready',
     openapi: '/api/docs/openapi.json',

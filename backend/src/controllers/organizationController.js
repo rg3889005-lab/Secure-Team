@@ -11,6 +11,7 @@ const { DEFAULT_ROLES, ALL_PERMISSIONS, PERMISSIONS } = require('../config/permi
 const { log } = require('../services/auditService');
 const { createNotification } = require('../services/notificationService');
 const emailService = require('../services/emailService');
+const { buildOrgInvitationUrl } = require('../utils/frontendUrl');
 
 const generateUniqueSlug = async (name) => {
   const base = Organization.slugify(name);
@@ -282,8 +283,7 @@ exports.inviteMember = async (req, res, next) => {
 
     const { rawToken, tokenHash } = OrganizationInvitation.generateToken();
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
-    const frontendUrl = (process.env.FRONTEND_URL || 'https://secure-team.vercel.app').replace(/\/+$/, '');
-    const inviteUrl = `${frontendUrl}/organizations?inviteToken=${rawToken}`;
+    const inviteUrl = buildOrgInvitationUrl(rawToken);
 
     const invite = await OrganizationInvitation.create({
       organization: req.organization._id,
