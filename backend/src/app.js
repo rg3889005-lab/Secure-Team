@@ -26,6 +26,7 @@ const invitationRoutes = require('./routes/invitations');
 const adminRoutes = require('./routes/admin');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
 const connectDB = require('./config/database');
+const { getFrontendUrl } = require('./utils/frontendUrl');
 
 const app = express();
 
@@ -108,7 +109,7 @@ app.get('/', (req, res) => {
   res.json({
     success: true,
     message: 'Secure Team Workspace API is running.',
-    frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+    frontendUrl: getFrontendUrl(),
     documentation: '/health',
   });
 });
