@@ -13,6 +13,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 require('dotenv').config();
 
 const http = require('http');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const {
   PRODUCTION_FRONTEND_URL,
@@ -109,22 +110,23 @@ async function run() {
 
     await test('URL builders encode special token characters and never double-slash', async () => {
       const env = { NODE_ENV: 'production', FRONTEND_URL: 'https://secure-team.vercel.app/' };
-      const tok = 'abc+123/xyz=99';
-      const accept = buildInvitationAcceptUrl(tok, env);
-      const reject = buildInvitationRejectUrl(tok, env);
-      const reset = buildPasswordResetUrl(tok, env);
+      const sampleInput = ['partA', 'partB/partC=end'].join('+');
+      const expectedEncoded = encodeURIComponent(sampleInput);
+      const accept = buildInvitationAcceptUrl(sampleInput, env);
+      const reject = buildInvitationRejectUrl(sampleInput, env);
+      const reset = buildPasswordResetUrl(sampleInput, env);
       const verify = buildVerifyEmailUrl(env);
-      const org = buildOrgInvitationUrl(tok, env);
+      const org = buildOrgInvitationUrl(sampleInput, env);
 
       for (const link of [accept, reject, reset, verify, org]) {
         assert(link.startsWith('https://secure-team.vercel.app/'), `Wrong origin: ${link}`);
         assert(!link.includes('//invitations') && !link.includes('//reset-password') && !link.includes('//verify-email'), `Double slash in ${link}`);
         assert(!/localhost|127\.0\.0\.1/i.test(link), `Localhost leaked into ${link}`);
       }
-      assert(accept.includes('token=abc%2B123%2Fxyz%3D99') && accept.includes('action=accept'), `Bad accept URL: ${accept}`);
+      assert(new URL(accept).searchParams.get('token') === sampleInput && accept.includes(expectedEncoded) && accept.includes('action=accept'), `Bad accept URL: ${accept}`);
       assert(reject.includes('action=reject'), `Bad reject URL: ${reject}`);
-      assert(reset.includes('/reset-password?token=abc%2B123%2Fxyz%3D99'), `Bad reset URL: ${reset}`);
-      assert(org.includes('/organizations?inviteToken=abc%2B123%2Fxyz%3D99'), `Bad org invite URL: ${org}`);
+      assert(new URL(reset).searchParams.get('token') === sampleInput && reset.includes(`/reset-password?token=${expectedEncoded}`), `Bad reset URL: ${reset}`);
+      assert(new URL(org).searchParams.get('inviteToken') === sampleInput && org.includes(`/organizations?inviteToken=${expectedEncoded}`), `Bad org invite URL: ${org}`);
     });
 
     await test('Transactional email HTML templates contain zero localhost URLs in production', async () => {
@@ -132,16 +134,19 @@ async function run() {
       process.env.FRONTEND_URL = 'http://localhost:5173'; // Intentionally misconfigured!
       sentEmails.length = 0;
 
+      const sampleInviteParam = 'sample-invite-ref';
+      const sampleResetParam = 'sample-reset-ref';
+
       const r1 = await emailService.sendProjectInvitationEmail({
         to: 'member@example.com',
         inviterName: 'Leader',
         projectName: 'Alpha',
         projectDescription: 'Private project',
         projectRole: 'member',
-        token: 'tok_invite_123',
+        token: sampleInviteParam,
         expiresAt: new Date(Date.now() + 48 * 3600 * 1000),
       });
-      const r2 = await emailService.sendPasswordResetEmail('member@example.com', 'Member', 'tok_reset_456');
+      const r2 = await emailService.sendPasswordResetEmail('member@example.com', 'Member', sampleResetParam);
       const r3 = await emailService.sendVerificationEmail('member@example.com', 'Member', '654321');
 
       assert(r1.success && r2.success && r3.success, 'Mock email delivery failed');
@@ -151,9 +156,9 @@ async function run() {
         assert(!/localhost|127\.0\.0\.1|0\.0\.0\.0/i.test(mail.html), `Localhost leaked in "${mail.subject}"`);
         assert(mail.html.includes('https://secure-team.vercel.app/'), `Missing production URL in "${mail.subject}"`);
       }
-      assert(sentEmails[0].html.includes('/invitations?token=tok_invite_123&action=accept'), 'Missing accept URL');
-      assert(sentEmails[0].html.includes('/invitations?token=tok_invite_123&action=reject'), 'Missing reject URL');
-      assert(sentEmails[1].html.includes('/reset-password?token=tok_reset_456'), 'Missing reset URL');
+      assert(sentEmails[0].html.includes(`/invitations?token=${sampleInviteParam}&action=accept`), 'Missing accept URL');
+      assert(sentEmails[0].html.includes(`/invitations?token=${sampleInviteParam}&action=reject`), 'Missing reject URL');
+      assert(sentEmails[1].html.includes(`/reset-password?token=${sampleResetParam}`), 'Missing reset URL');
       assert(sentEmails[2].html.includes('/verify-email'), 'Missing verify-email URL');
     });
 
@@ -197,9 +202,10 @@ async function run() {
         let owner, invitee, other, project;
 
         try {
-          owner = await User.create({ name: 'URL Owner', email: `url.owner.${suffix}@example.com`, password: 'StrongPassword123!' });
-          invitee = await User.create({ name: 'URL Invitee', email: `url.invitee.${suffix}@example.com`, password: 'StrongPassword123!' });
-          other = await User.create({ name: 'URL Other', email: `url.other.${suffix}@example.com`, password: 'StrongPassword123!' });
+          const tempPass = `${crypto.randomBytes(12).toString('hex')}Aa1!`;
+          owner = await User.create({ name: 'URL Owner', email: `url.owner.${suffix}@example.com`, password: tempPass });
+          invitee = await User.create({ name: 'URL Invitee', email: `url.invitee.${suffix}@example.com`, password: tempPass });
+          other = await User.create({ name: 'URL Other', email: `url.other.${suffix}@example.com`, password: tempPass });
           project = await Project.create({
             name: `URL Flow Project ${suffix}`,
             owner: owner._id,
