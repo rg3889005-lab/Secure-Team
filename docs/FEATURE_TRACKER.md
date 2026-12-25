@@ -18,16 +18,17 @@ Legend: `[DONE-CODE]` Implemented in source (awaiting local CLI lint/build/test 
 | 3 | Socket.io room authorization hardening (typing/read events) | `[VERIFIED]` | Unauthorized join rejected in `test-multi-project-security.js` Scenario 5 |
 | 3 | File upload hardening (magic bytes, path guard, `nosniff`, recycle bin, restore) | `[VERIFIED]` | Non-member download denied (403) in Scenario 4 |
 | 3 | In-app invitations + shareable 48h invite link fallback | `[VERIFIED]` | Token expiry, reuse & leader-only checks passed (Scenarios 7–9) |
-| 4 | Enhanced Kanban/Gantt/Sprints/Time tracking | `[PARTIAL]` | Existing Projects/Tasks/Kanban preserved; Gantt/time tracking require follow-up |
-| 5 | Collaborative Docs (Tiptap/Yjs), Whiteboard (Excalidraw), LiveKit Meetings | `[BLOCKED]` | Requires installing new npm packages + LiveKit/TURN server |
+| 4 | Enhanced Kanban (drag-and-drop), List view, Timeline/Gantt, Sprints, Recurrence, Subtasks & Time Tracking | `[VERIFIED]` | Fixed list-view status casing bug; HTML5 DnD + Timeline/Gantt + subtask/time APIs tested in `test-secure-team-2.js` |
+| 5 | Markdown Documents (auto-versioning, restore, export) & HTML5 Whiteboard & Meeting Scheduler + Local WebRTC Preview | `[VERIFIED]` | `/documents`, `/whiteboard`, `/meetings` wired into routes/sidebar/search; 403 isolation & APIs verified (15/15). Yjs CRDT, Excalidraw & LiveKit remote SFU remain optional |
 | 6 | Global permission-aware Search API + `Ctrl+K` Command Palette | `[VERIFIED]` | `/api/v1/search` unauthenticated 401 & Vite build verified |
 | 6 | Secure-Team AI Copilot (Gemini / OpenAI / Ollama via `fetch`) | `[DONE-CODE]` | Strict RBAC grounding + prompt-injection defense; requires provider key |
 | 7 | Visual Workflow Automation (React Flow / BullMQ) & Web Push | `[BLOCKED]` | Requires installing packages + Redis worker |
 | 8 | Subscription Entitlements (Stripe/Razorpay test webhooks) | `[PARTIAL]` | `Organization.subscription` entitlements modeled; payment webhooks need keys |
 | 9 | Enterprise Sidebar & Navigation, Security Center, Orgs, AI, 2FA/Sessions UI | `[VERIFIED]` | Responsive light/dark UI; `oxlint` 0 errors, `vite build` passed |
-| 10 | OpenAPI 3.0.3 spec, `/ready`, `/api/v1`, Docker Compose, GitHub Actions CI, Security Docs | `[VERIFIED]` | PR #1 open; CI Run #3 **green** (`frontend` + `backend-audit` passed); Vercel Preview Ready |
+| 10 | OpenAPI 3.0.3 spec, `/ready`, `/api/v1`, Docker Compose, GitHub Actions CI, Security Docs, accurate `README.md` | `[VERIFIED]` | PR #1 open; CI Run #3 green; OpenAPI updated for Docs/Whiteboards/Meetings/Message actions; README rewritten for 2.0 |
+| 10 | Project message reactions, pin/unpin (leader-only), edit (sender-only) & reply model support | `[VERIFIED]` | Tested in `test-secure-team-2.js` (15/15 passed, incl. non-member 403) |
 | 10 | Type-preserving EJSON backup & restore (`backup-db.js`, `restore-db.js`) | `[VERIFIED]` | 165 docs / 19 collections / 74 indexes restored to isolated DB with exact `ObjectId`/`Date` types |
-| 10 | Frontend bundle code splitting (`React.lazy` + `Suspense`) & Zod v4 upgrade | `[VERIFIED]` | Initial JS cut from 1,117 kB → 439 kB (61% smaller, 0 chunk warnings); **0 backend + 0 frontend npm CVEs** |
+| 10 | Frontend bundle code splitting (`React.lazy` + `Suspense`) & Zod v4 upgrade | `[VERIFIED]` | Initial JS cut from 1,117 kB → 441.81 kB (139.31 kB gzip, 0 chunk warnings); **0 backend + 0 frontend npm CVEs** |
 | 10 | Safe PWA Service Worker (`frontend/public/sw.js`) & `EnterpriseModules.jsx` readiness page | `[VERIFIED]` | Caches static shell only (never `/api/*` or tokens); built cleanly in 1.95s |
 | — | End-to-End Encrypted Messaging (Double Ratchet) | `[BLOCKED]` | Disabled pending audited E2EE library & security review |
 | — | WebAuthn Passkeys / SAML SSO / Third-Party OAuth Integrations | `[BLOCKED]` | Requires extra packages & external IdP credentials |

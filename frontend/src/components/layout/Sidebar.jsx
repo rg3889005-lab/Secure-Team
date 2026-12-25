@@ -18,7 +18,9 @@ import {
   X,
   Building2,
   ShieldAlert,
-  Blocks
+  Blocks,
+  PenTool,
+  Video
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSocket } from '../../contexts/SocketContext';
@@ -35,6 +37,9 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
     { name: 'Direct Messages', path: '/messages', icon: MessageSquare },
     { name: 'Members Directory', path: '/members', icon: Users },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },
+    { name: 'Documents', path: '/documents', icon: FileText },
+    { name: 'Whiteboard', path: '/whiteboard', icon: PenTool },
+    { name: 'Meetings', path: '/meetings', icon: Video },
     { name: 'Files & Media', path: '/files', icon: FolderOpen },
     { name: 'AI Copilot', path: '/ai', icon: Sparkles },
     { name: 'Enterprise Modules', path: '/enterprise', icon: Blocks },

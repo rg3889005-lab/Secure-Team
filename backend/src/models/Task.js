@@ -35,6 +35,26 @@ const taskSchema = new mongoose.Schema(
     },
     dueDate: { type: Date, default: null },
     completedAt: { type: Date, default: null },
+    sprint: { type: String, trim: true, maxlength: 80, default: '' },
+    recurrence: { type: String, enum: ['none', 'daily', 'weekly', 'monthly'], default: 'none' },
+    estimatedMinutes: { type: Number, default: 0, min: 0 },
+    loggedMinutes: { type: Number, default: 0, min: 0 },
+    subtasks: [
+      {
+        title: { type: String, required: true, trim: true, maxlength: 200 },
+        completed: { type: Boolean, default: false },
+        completedAt: { type: Date, default: null },
+      },
+    ],
+    dependencies: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Task' }],
+    timeEntries: [
+      {
+        user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        minutes: { type: Number, required: true, min: 1 },
+        note: { type: String, maxlength: 300, default: '' },
+        loggedAt: { type: Date, default: Date.now },
+      },
+    ],
     tags: [{ type: String, trim: true, maxlength: 50 }],
     attachments: [
       {

@@ -44,6 +44,13 @@ const User = require('../src/models/User');
 const Organization = require('../src/models/Organization');
 const OrganizationMember = require('../src/models/OrganizationMember');
 const AuditLog = require('../src/models/AuditLog');
+const Project = require('../src/models/Project');
+const Task = require('../src/models/Task');
+const Document = require('../src/models/Document');
+const Whiteboard = require('../src/models/Whiteboard');
+const Meeting = require('../src/models/Meeting');
+const ProjectMessage = require('../src/models/ProjectMessage');
+const { generateAccessToken } = require('../src/utils/jwt');
 
 let passed = 0;
 let failed = 0;
@@ -94,7 +101,14 @@ async function main() {
   };
 
   let tmpUser = null;
+  let tmpOutsider = null;
   let tmpOrg = null;
+  let tmpProject = null;
+  let tmpTask = null;
+  let tmpDoc = null;
+  let tmpBoard = null;
+  let tmpMeeting = null;
+  let tmpMessage = null;
 
   try {
     await test('TOTP RFC 6238 generation, verification, and otpauth URI', async () => {
@@ -190,11 +204,208 @@ async function main() {
       assert(dupBlocked, 'Duplicate org membership must be rejected by compound unique index');
     });
 
-    await test('Unauthenticated access to /api/security/center & /api/organizations/my returns 401', async () => {
-      const r1 = await fetch(`${baseUrl}/api/security/center`);
-      const r2 = await fetch(`${baseUrl}/api/organizations/my`);
-      const r3 = await fetch(`${baseUrl}/api/v1/search?q=test`);
-      assert(r1.status === 401 && r2.status === 401 && r3.status === 401, `Expected 401s, got ${r1.status}, ${r2.status}, ${r3.status}`);
+    await test('Unauthenticated access to /api/security/center, /api/organizations/my & new collaboration routes returns 401', async () => {
+      const checks = await Promise.all([
+        fetch(`${baseUrl}/api/security/center`),
+        fetch(`${baseUrl}/api/organizations/my`),
+        fetch(`${baseUrl}/api/v1/search?q=test`),
+        fetch(`${baseUrl}/api/documents`),
+        fetch(`${baseUrl}/api/whiteboards`),
+        fetch(`${baseUrl}/api/meetings`),
+      ]);
+      const statuses = checks.map((r) => r.status);
+      assert(statuses.every((s) => s === 401), `Expected all 401s, got ${statuses.join(', ')}`);
+    });
+
+    await test('Documents versioning, restore & non-member 403 isolation', async () => {
+      const suffix = Date.now();
+      tmpOutsider = await User.create({
+        name: 'ST2 Outsider',
+        email: `st2.outsider.${suffix}@example.com`,
+        password: 'StrongPassword123!',
+      });
+      const ownerToken = generateAccessToken({ userId: tmpUser._id.toString(), role: tmpUser.role, email: tmpUser.email });
+      const outsiderToken = generateAccessToken({ userId: tmpOutsider._id.toString(), role: tmpOutsider.role, email: tmpOutsider.email });
+      const auth = (t) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' });
+
+      tmpProject = await Project.create({
+        name: `ST2 Collab Project ${suffix}`,
+        owner: tmpUser._id,
+        teamLeader: tmpUser._id,
+        members: [{ user: tmpUser._id, role: 'owner' }],
+        visibility: 'private',
+      });
+
+      const createRes = await fetch(`${baseUrl}/api/documents`, {
+        method: 'POST',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ title: 'Spec v1', content: 'Initial draft', projectId: tmpProject._id }),
+      });
+      assert(createRes.status === 201, `Doc create expected 201, got ${createRes.status}`);
+      tmpDoc = (await createRes.json()).data;
+
+      const patchRes = await fetch(`${baseUrl}/api/documents/${tmpDoc._id}`, {
+        method: 'PATCH',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ title: 'Spec v2', content: 'Updated draft' }),
+      });
+      assert(patchRes.status === 200, `Doc patch expected 200, got ${patchRes.status}`);
+      const patched = (await patchRes.json()).data;
+      assert(patched.version === 2 && patched.versions.length === 2, `Expected 2 version snapshots (v1+v2), got v=${patched.version}, len=${patched.versions.length}`);
+
+      const denyRes = await fetch(`${baseUrl}/api/documents/${tmpDoc._id}`, {
+        headers: auth(outsiderToken),
+      });
+      assert(denyRes.status === 403, `Outsider doc access expected 403, got ${denyRes.status}`);
+
+      const restoreRes = await fetch(`${baseUrl}/api/documents/${tmpDoc._id}/restore/1`, {
+        method: 'POST',
+        headers: auth(ownerToken),
+      });
+      assert(restoreRes.status === 200, `Doc restore expected 200, got ${restoreRes.status}`);
+      const restored = (await restoreRes.json()).data;
+      assert(restored.content === 'Initial draft', 'Restored content mismatch');
+    });
+
+    await test('Whiteboards save canvas & non-member 403 isolation', async () => {
+      const ownerToken = generateAccessToken({ userId: tmpUser._id.toString(), role: tmpUser.role, email: tmpUser.email });
+      const outsiderToken = generateAccessToken({ userId: tmpOutsider._id.toString(), role: tmpOutsider.role, email: tmpOutsider.email });
+      const auth = (t) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' });
+
+      const createRes = await fetch(`${baseUrl}/api/whiteboards`, {
+        method: 'POST',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ title: 'Arch Diagram', projectId: tmpProject._id }),
+      });
+      assert(createRes.status === 201, `Whiteboard create expected 201, got ${createRes.status}`);
+      tmpBoard = (await createRes.json()).data;
+
+      const saveRes = await fetch(`${baseUrl}/api/whiteboards/${tmpBoard._id}`, {
+        method: 'PATCH',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ elements: [{ type: 'rect', x: 10, y: 10, w: 50, h: 40, color: '#6366f1' }] }),
+      });
+      assert(saveRes.status === 200, `Whiteboard save expected 200, got ${saveRes.status}`);
+      const saved = (await saveRes.json()).data;
+      assert(saved.elements.length === 1 && saved.version === 2, 'Whiteboard elements/version not persisted');
+
+      const denyRes = await fetch(`${baseUrl}/api/whiteboards/${tmpBoard._id}`, {
+        headers: auth(outsiderToken),
+      });
+      assert(denyRes.status === 403, `Outsider whiteboard access expected 403, got ${denyRes.status}`);
+    });
+
+    await test('Meetings schedule, host-only update & honest mediaServerConfigured flag', async () => {
+      const ownerToken = generateAccessToken({ userId: tmpUser._id.toString(), role: tmpUser.role, email: tmpUser.email });
+      const outsiderToken = generateAccessToken({ userId: tmpOutsider._id.toString(), role: tmpOutsider.role, email: tmpOutsider.email });
+      const auth = (t) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' });
+
+      const createRes = await fetch(`${baseUrl}/api/meetings`, {
+        method: 'POST',
+        headers: auth(ownerToken),
+        body: JSON.stringify({
+          title: 'Sprint Sync',
+          projectId: tmpProject._id,
+          scheduledAt: new Date(Date.now() + 3600000).toISOString(),
+          durationMinutes: 45,
+        }),
+      });
+      assert(createRes.status === 201, `Meeting create expected 201, got ${createRes.status}`);
+      const body = await createRes.json();
+      tmpMeeting = body.data;
+      assert(Boolean(tmpMeeting.roomCode) && typeof body.mediaServerConfigured === 'boolean', 'Missing roomCode or mediaServerConfigured');
+
+      const denyRes = await fetch(`${baseUrl}/api/meetings/${tmpMeeting._id}`, {
+        method: 'PATCH',
+        headers: auth(outsiderToken),
+        body: JSON.stringify({ status: 'ended' }),
+      });
+      assert(denyRes.status === 403, `Non-host meeting update expected 403, got ${denyRes.status}`);
+
+      const okRes = await fetch(`${baseUrl}/api/meetings/${tmpMeeting._id}`, {
+        method: 'PATCH',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ notes: 'Reviewed security posture' }),
+      });
+      assert(okRes.status === 200, `Host meeting update expected 200, got ${okRes.status}`);
+    });
+
+    await test('Tasks subtasks, sprint, recurrence & time-logging API', async () => {
+      const ownerToken = generateAccessToken({ userId: tmpUser._id.toString(), role: tmpUser.role, email: tmpUser.email });
+      const auth = (t) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' });
+
+      const createRes = await fetch(`${baseUrl}/api/tasks`, {
+        method: 'POST',
+        headers: auth(ownerToken),
+        body: JSON.stringify({
+          title: 'Security hardening sprint item',
+          projectId: tmpProject._id,
+          sprint: 'Sprint 4',
+          recurrence: 'weekly',
+          estimatedMinutes: 90,
+          subtasks: [{ title: 'Audit routes', completed: false }],
+        }),
+      });
+      assert(createRes.status === 201, `Task create expected 201, got ${createRes.status}`);
+      tmpTask = (await createRes.json()).data;
+      assert(tmpTask.sprint === 'Sprint 4' && tmpTask.recurrence === 'weekly' && tmpTask.subtasks.length === 1, 'Task fields missing on create');
+
+      const patchRes = await fetch(`${baseUrl}/api/tasks/${tmpTask._id}`, {
+        method: 'PATCH',
+        headers: auth(ownerToken),
+        body: JSON.stringify({
+          subtasks: [{ title: 'Audit routes', completed: true }],
+          addTimeMinutes: 35,
+          timeNote: 'Reviewed middleware',
+        }),
+      });
+      assert(patchRes.status === 200, `Task patch expected 200, got ${patchRes.status}`);
+      const updated = (await patchRes.json()).data;
+      assert(updated.loggedMinutes === 35 && updated.subtasks[0].completed === true, 'Time log or subtask toggle failed');
+    });
+
+    await test('Project messages react, pin & edit enforce membership & ownership', async () => {
+      const ownerToken = generateAccessToken({ userId: tmpUser._id.toString(), role: tmpUser.role, email: tmpUser.email });
+      const outsiderToken = generateAccessToken({ userId: tmpOutsider._id.toString(), role: tmpOutsider.role, email: tmpOutsider.email });
+      const auth = (t) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' });
+
+      const sendRes = await fetch(`${baseUrl}/api/projects/${tmpProject._id}/messages`, {
+        method: 'POST',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ content: 'Initial message' }),
+      });
+      assert(sendRes.status === 201, `Send message expected 201, got ${sendRes.status}`);
+      tmpMessage = (await sendRes.json()).data;
+
+      const reactRes = await fetch(`${baseUrl}/api/projects/${tmpProject._id}/messages/${tmpMessage._id}/react`, {
+        method: 'POST',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ emoji: '👍' }),
+      });
+      assert(reactRes.status === 200, `React expected 200, got ${reactRes.status}`);
+      assert((await reactRes.json()).data.reactions.length === 1, 'Reaction not added');
+
+      const pinRes = await fetch(`${baseUrl}/api/projects/${tmpProject._id}/messages/${tmpMessage._id}/pin`, {
+        method: 'PATCH',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ isPinned: true }),
+      });
+      assert(pinRes.status === 200 && (await pinRes.json()).data.isPinned === true, 'Pin toggle failed');
+
+      const editRes = await fetch(`${baseUrl}/api/projects/${tmpProject._id}/messages/${tmpMessage._id}`, {
+        method: 'PATCH',
+        headers: auth(ownerToken),
+        body: JSON.stringify({ content: 'Edited message' }),
+      });
+      const edited = (await editRes.json()).data;
+      assert(editRes.status === 200 && edited.isEdited === true && edited.content === 'Edited message', 'Message edit failed');
+
+      const denyReact = await fetch(`${baseUrl}/api/projects/${tmpProject._id}/messages/${tmpMessage._id}/react`, {
+        method: 'POST',
+        headers: auth(outsiderToken),
+        body: JSON.stringify({ emoji: '🚨' }),
+      });
+      assert(denyReact.status === 403, `Outsider reaction expected 403, got ${denyReact.status}`);
     });
 
     await test('Audit chain verification endpoint runs cleanly', async () => {
@@ -204,13 +415,18 @@ async function main() {
 
     console.log(`\nSUMMARY: ${passed} passed, ${failed} failed.`);
   } finally {
+    if (tmpMessage) await ProjectMessage.findByIdAndDelete(tmpMessage._id);
+    if (tmpTask) await Task.findByIdAndDelete(tmpTask._id);
+    if (tmpDoc) await Document.findByIdAndDelete(tmpDoc._id);
+    if (tmpBoard) await Whiteboard.findByIdAndDelete(tmpBoard._id);
+    if (tmpMeeting) await Meeting.findByIdAndDelete(tmpMeeting._id);
+    if (tmpProject) await Project.findByIdAndDelete(tmpProject._id);
     if (tmpOrg) {
       await OrganizationMember.deleteMany({ organization: tmpOrg._id });
       await Organization.findByIdAndDelete(tmpOrg._id);
     }
-    if (tmpUser) {
-      await User.findByIdAndDelete(tmpUser._id);
-    }
+    if (tmpUser) await User.findByIdAndDelete(tmpUser._id);
+    if (tmpOutsider) await User.findByIdAndDelete(tmpOutsider._id);
     await new Promise((r) => server.close(r));
     await mongoose.disconnect();
   }

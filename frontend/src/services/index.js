@@ -37,6 +37,9 @@ export const projectService = {
   removeMember: (id, userId) => api.delete(`/projects/${id}/members/${userId}`),
   getProjectMessages: (id, params) => api.get(`/projects/${id}/messages`, { params }),
   sendProjectMessage: (id, data) => api.post(`/projects/${id}/messages`, data),
+  toggleMessageReaction: (id, messageId, emoji) => api.post(`/projects/${id}/messages/${messageId}/react`, { emoji }),
+  togglePinMessage: (id, messageId, isPinned) => api.patch(`/projects/${id}/messages/${messageId}/pin`, { isPinned }),
+  editProjectMessage: (id, messageId, content) => api.patch(`/projects/${id}/messages/${messageId}`, { content }),
   sendInvitation: (id, data) => api.post(`/projects/${id}/invitations`, data),
   getProjectInvitations: (id) => api.get(`/projects/${id}/invitations`),
 };
@@ -114,6 +117,29 @@ export const searchService = {
 export const aiService = {
   getStatus: () => api.get('/ai/status'),
   chat: (data) => api.post('/ai/chat', data),
+};
+
+export const documentService = {
+  getDocuments: (params) => api.get('/documents', { params }),
+  createDocument: (data) => api.post('/documents', data),
+  getDocument: (id) => api.get(`/documents/${id}`),
+  updateDocument: (id, data) => api.patch(`/documents/${id}`, data),
+  restoreVersion: (id, versionNum) => api.post(`/documents/${id}/restore/${versionNum}`),
+  deleteDocument: (id) => api.delete(`/documents/${id}`),
+};
+
+export const whiteboardService = {
+  getWhiteboards: () => api.get('/whiteboards'),
+  createWhiteboard: (data) => api.post('/whiteboards', data),
+  getWhiteboard: (id) => api.get(`/whiteboards/${id}`),
+  updateWhiteboard: (id, data) => api.patch(`/whiteboards/${id}`, data),
+  deleteWhiteboard: (id) => api.delete(`/whiteboards/${id}`),
+};
+
+export const meetingService = {
+  getMeetings: () => api.get('/meetings'),
+  createMeeting: (data) => api.post('/meetings', data),
+  updateMeeting: (id, data) => api.patch(`/meetings/${id}`, data),
 };
 
 export const notificationService = {

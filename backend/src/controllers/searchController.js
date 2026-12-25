@@ -5,6 +5,7 @@ const Project = require('../models/Project');
 const Task = require('../models/Task');
 const File = require('../models/File');
 const ProjectMessage = require('../models/ProjectMessage');
+const Document = require('../models/Document');
 
 const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -17,7 +18,7 @@ exports.globalSearch = async (req, res, next) => {
     if (q.length < 2) {
       return res.json({
         success: true,
-        data: { users: [], projects: [], tasks: [], files: [], messages: [] },
+        data: { users: [], projects: [], tasks: [], files: [], messages: [], documents: [] },
       });
     }
 
@@ -31,7 +32,7 @@ exports.globalSearch = async (req, res, next) => {
     }).select('_id');
     const projectIds = memberProjects.map((p) => p._id);
 
-    const [users, projects, tasks, files, messages] = await Promise.all([
+    const [users, projects, tasks, files, messages, documents] = await Promise.all([
       (type === 'all' || type === 'users')
         ? User.find({
             $or: [{ name: regex }, { email: regex }, { department: regex }],
@@ -83,12 +84,31 @@ exports.globalSearch = async (req, res, next) => {
             .sort({ createdAt: -1 })
             .limit(8)
         : [],
+      (type === 'all' || type === 'documents')
+        ? Document.find({
+            $and: [
+              {
+                $or: [
+                  { project: { $in: projectIds } },
+                  { author: uid },
+                  { collaborators: uid },
+                ],
+              },
+              { $or: [{ title: regex }, { content: regex }, { folder: regex }, { tags: regex }] },
+            ],
+            isArchived: false,
+          })
+            .select('title folder project updatedAt version tags')
+            .populate('project', 'name')
+            .sort({ updatedAt: -1 })
+            .limit(8)
+        : [],
     ]);
 
     res.json({
       success: true,
       query: q,
-      data: { users, projects, tasks, files, messages },
+      data: { users, projects, tasks, files, messages, documents },
     });
   } catch (err) {
     next(err);

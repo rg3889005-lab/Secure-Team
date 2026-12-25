@@ -58,6 +58,16 @@ const buildOpenApiSpec = () => ({
     '/search': { get: { tags: ['Search'], summary: 'Permission-aware global workspace search', responses: { 200: { description: 'OK' } } } },
     '/ai/status': { get: { tags: ['AI Copilot'], summary: 'Check configured AI provider', responses: { 200: { description: 'OK' } } } },
     '/ai/chat': { post: { tags: ['AI Copilot'], summary: 'Permission-grounded AI Copilot query', responses: { 200: { description: 'OK' }, 503: { description: 'AI not configured' } } } },
+    '/documents': { get: { tags: ['Documents'], summary: 'List accessible Markdown documents', responses: { 200: { description: 'OK' } } }, post: { tags: ['Documents'], summary: 'Create document', responses: { 201: { description: 'Created' } } } },
+    '/documents/{documentId}': { get: { tags: ['Documents'], summary: 'Get document (author/collaborator/project-member only)', responses: { 200: { description: 'OK' }, 403: { description: 'Forbidden' } } }, patch: { tags: ['Documents'], summary: 'Update document and snapshot version history', responses: { 200: { description: 'Updated' } } }, delete: { tags: ['Documents'], summary: 'Delete document', responses: { 200: { description: 'Deleted' } } } },
+    '/documents/{documentId}/restore/{versionNum}': { post: { tags: ['Documents'], summary: 'Restore previous document version', responses: { 200: { description: 'Restored' } } } },
+    '/whiteboards': { get: { tags: ['Whiteboards'], summary: 'List accessible whiteboards', responses: { 200: { description: 'OK' } } }, post: { tags: ['Whiteboards'], summary: 'Create whiteboard', responses: { 201: { description: 'Created' } } } },
+    '/whiteboards/{whiteboardId}': { get: { tags: ['Whiteboards'], summary: 'Get whiteboard', responses: { 200: { description: 'OK' }, 403: { description: 'Forbidden' } } }, patch: { tags: ['Whiteboards'], summary: 'Save whiteboard canvas elements', responses: { 200: { description: 'Updated' } } }, delete: { tags: ['Whiteboards'], summary: 'Delete whiteboard', responses: { 200: { description: 'Deleted' } } } },
+    '/meetings': { get: { tags: ['Meetings'], summary: 'List meetings visible to user', responses: { 200: { description: 'OK' } } }, post: { tags: ['Meetings'], summary: 'Schedule meeting with unique room code', responses: { 201: { description: 'Created' } } } },
+    '/meetings/{meetingId}': { patch: { tags: ['Meetings'], summary: 'Update meeting status or notes (host only)', responses: { 200: { description: 'Updated' }, 403: { description: 'Forbidden' } } } },
+    '/projects/{projectId}/messages/{messageId}/react': { post: { tags: ['Messaging'], summary: 'Toggle emoji reaction on project message', responses: { 200: { description: 'OK' }, 403: { description: 'Forbidden' } } } },
+    '/projects/{projectId}/messages/{messageId}/pin': { patch: { tags: ['Messaging'], summary: 'Pin/unpin project message (leader only)', responses: { 200: { description: 'OK' }, 403: { description: 'Forbidden' } } } },
+    '/projects/{projectId}/messages/{messageId}': { patch: { tags: ['Messaging'], summary: 'Edit own project message', responses: { 200: { description: 'OK' }, 403: { description: 'Forbidden' } } } },
   },
 });
 

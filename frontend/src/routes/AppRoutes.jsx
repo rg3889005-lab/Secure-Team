@@ -24,6 +24,9 @@ const ProjectInvitations = lazy(() => import('../pages/user/ProjectInvitations')
 const Organizations = lazy(() => import('../pages/user/Organizations'));
 const AICopilot = lazy(() => import('../pages/user/AICopilot'));
 const EnterpriseModules = lazy(() => import('../pages/user/EnterpriseModules'));
+const Documents = lazy(() => import('../pages/user/Documents'));
+const Whiteboard = lazy(() => import('../pages/user/Whiteboard'));
+const Meetings = lazy(() => import('../pages/user/Meetings'));
 const DirectMessages = lazy(() => import('../pages/user/DirectMessages'));
 const MembersDirectory = lazy(() => import('../pages/user/MembersDirectory'));
 const Tasks = lazy(() => import('../pages/user/Tasks'));
@@ -88,6 +91,9 @@ export default function AppRoutes() {
           <Route path="/invitations" element={<ProjectInvitations />} />
           <Route path="/organizations" element={<Organizations />} />
           <Route path="/ai" element={<AICopilot />} />
+          <Route path="/documents" element={<Documents />} />
+          <Route path="/whiteboard" element={<Whiteboard />} />
+          <Route path="/meetings" element={<Meetings />} />
           <Route path="/enterprise" element={<EnterpriseModules />} />
           <Route path="/messages" element={<DirectMessages />} />
           <Route path="/chat" element={<DirectMessages />} />

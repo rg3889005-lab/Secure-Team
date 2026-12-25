@@ -27,6 +27,9 @@ router.delete('/:projectId/members/:userId', projectController.removeMember);
 // Project room chat
 router.get('/:projectId/messages', projectController.getProjectMessages);
 router.post('/:projectId/messages', projectController.sendProjectMessage);
+router.post('/:projectId/messages/:messageId/react', projectController.toggleMessageReaction);
+router.patch('/:projectId/messages/:messageId/pin', projectController.togglePinMessage);
+router.patch('/:projectId/messages/:messageId', projectController.editProjectMessage);
 
 // Project invitations
 router.post('/:projectId/invitations', invitationController.sendInvitation);
