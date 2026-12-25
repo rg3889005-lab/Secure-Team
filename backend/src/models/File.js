@@ -9,12 +9,25 @@ const fileSchema = new mongoose.Schema(
     storagePath: { type: String, required: true },
     mimeType: { type: String, required: true },
     size: { type: Number, required: true },
+    organization: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Organization',
+      default: null,
+      index: true,
+    },
     uploader: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
     task: { type: mongoose.Schema.Types.ObjectId, ref: 'Task', default: null },
+    scanStatus: {
+      type: String,
+      enum: ['pending_unscanned', 'clean', 'quarantined', 'rejected'],
+      default: 'pending_unscanned',
+    },
+    sha256: { type: String, default: null },
     downloadCount: { type: Number, default: 0 },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true }
 );

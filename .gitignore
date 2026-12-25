@@ -10,10 +10,20 @@ backend/.env
 frontend/.env
 !*.env.example
 
-# Build outputs
+# Private keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+
+# Build outputs & coverage
 dist/
 dist-ssr/
 build/
+coverage/
 */dist/
 
 # Uploads & media

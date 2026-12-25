@@ -5,6 +5,7 @@ export const authService = {
   verifyEmail: (data) => api.post('/auth/verify-email', data),
   resendVerification: (data) => api.post('/auth/resend-verification', data),
   login: (data) => api.post('/auth/login', data),
+  verifyTwoFactor: (data) => api.post('/auth/2fa/verify', data),
   googleLogin: (credential) => api.post('/auth/google', { credential }),
   facebookLogin: (data) => api.post('/auth/facebook', data),
   refresh: () => api.post('/auth/refresh'),
@@ -69,8 +70,50 @@ export const chatService = {
 export const fileService = {
   uploadFile: (formData) => api.post('/files', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   getFiles: (params) => api.get('/files', { params }),
+  getTrash: () => api.get('/files/trash'),
   downloadFile: (id) => api.get(`/files/${id}`, { responseType: 'blob' }),
-  deleteFile: (id) => api.delete(`/files/${id}`),
+  restoreFile: (id) => api.post(`/files/${id}/restore`),
+  deleteFile: (id, permanent = false) => api.delete(`/files/${id}`, { params: permanent ? { permanent: 'true' } : {} }),
+};
+
+export const organizationService = {
+  getMyOrganizations: () => api.get('/organizations/my'),
+  createOrganization: (data) => api.post('/organizations', data),
+  getOrganization: (orgId) => api.get(`/organizations/${orgId}`),
+  switchOrganization: (orgId) => api.post(`/organizations/${orgId}/switch`),
+  updateOrganization: (orgId, data) => api.patch(`/organizations/${orgId}`, data),
+  updateSecurityPolicy: (orgId, data) => api.patch(`/organizations/${orgId}/security-policy`, data),
+  getMembers: (orgId) => api.get(`/organizations/${orgId}/members`),
+  inviteMember: (orgId, data) => api.post(`/organizations/${orgId}/invitations`, data),
+  acceptInvitation: (token) => api.post('/organizations/invitations/accept', { token }),
+  updateMemberRole: (orgId, userId, data) => api.patch(`/organizations/${orgId}/members/${userId}/role`, data),
+  removeMember: (orgId, userId) => api.delete(`/organizations/${orgId}/members/${userId}`),
+  getPermissionMatrix: () => api.get('/organizations/permissions/matrix'),
+};
+
+export const securityService = {
+  getMySessions: () => api.get('/security/sessions'),
+  revokeMySession: (id) => api.delete(`/security/sessions/${id}`),
+  logoutAllDevices: () => api.post('/security/sessions/logout-all'),
+  getMyLoginHistory: () => api.get('/security/login-history'),
+  setupTwoFactor: () => api.post('/security/2fa/setup'),
+  enableTwoFactor: (code) => api.post('/security/2fa/enable', { code }),
+  disableTwoFactor: (data) => api.post('/security/2fa/disable', data),
+  getSecurityCenter: () => api.get('/security/center'),
+  getIncidents: (params) => api.get('/security/incidents', { params }),
+  createIncident: (data) => api.post('/security/incidents', data),
+  updateIncident: (id, data) => api.patch(`/security/incidents/${id}`, data),
+  verifyAuditChain: (limit = 1000) => api.get('/security/audit/verify', { params: { limit } }),
+  exportAuditCsv: (params) => api.get('/security/audit/export', { params, responseType: 'blob' }),
+};
+
+export const searchService = {
+  globalSearch: (q, type = 'all') => api.get('/search', { params: { q, type } }),
+};
+
+export const aiService = {
+  getStatus: () => api.get('/ai/status'),
+  chat: (data) => api.post('/ai/chat', data),
 };
 
 export const notificationService = {

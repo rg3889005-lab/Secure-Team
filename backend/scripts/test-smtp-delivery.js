@@ -33,9 +33,11 @@ const ProjectInvitation = require('../src/models/ProjectInvitation');
 const ProjectMember = require('../src/models/ProjectMember');
 const User = require('../src/models/User');
 
-const MONGODB_URI =
-  process.env.MONGODB_URI ||
-  'mongodb+srv://rg3889005_db_user:Abhishek123@cluster0.xdw26xa.mongodb.net/secure_team_workspace?retryWrites=true&w=majority&authSource=admin';
+const MONGODB_URI = process.env.MONGODB_URI;
+if (!MONGODB_URI) {
+  console.error('❌ MONGODB_URI is not set. Configure backend/.env before running this test script.');
+  process.exit(1);
+}
 
 let passedTests = 0;
 let totalTests = 10;

@@ -1,12 +1,15 @@
 'use strict';
 
 const User = require('../models/User');
+const UserSession = require('../models/UserSession');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
 const AuditLog = require('../models/AuditLog');
 const Notification = require('../models/Notification');
 const { log } = require('../services/auditService');
 const { createNotification } = require('../services/notificationService');
+
+const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // GET /api/admin/dashboard
 exports.getDashboard = async (req, res, next) => {
@@ -82,9 +85,10 @@ exports.getUsers = async (req, res, next) => {
 
     const query = {};
     if (search) {
+      const safeSearch = escapeRegex(String(search).trim());
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { email: { $regex: safeSearch, $options: 'i' } },
       ];
     }
     if (role && ['user', 'admin'].includes(role)) query.role = role;
@@ -171,6 +175,10 @@ exports.suspendUser = async (req, res, next) => {
     user.suspensionReason = reason || null;
     user.refreshTokens = []; // Revoke all sessions
     await user.save();
+    await UserSession.updateMany(
+      { user: user._id, isRevoked: false },
+      { isRevoked: true, revokedAt: new Date(), revokedReason: 'account_suspended' }
+    );
 
     await log({ actor: req.user._id, actorEmail: req.user.email, action: 'user:suspended', resource: 'User', resourceId: user._id, req, details: { reason } });
 

@@ -21,6 +21,8 @@ import Dashboard from '../pages/user/Dashboard';
 import Projects from '../pages/user/Projects';
 import ProjectWorkspace from '../pages/user/ProjectWorkspace';
 import ProjectInvitations from '../pages/user/ProjectInvitations';
+import Organizations from '../pages/user/Organizations';
+import AICopilot from '../pages/user/AICopilot';
 import DirectMessages from '../pages/user/DirectMessages';
 import MembersDirectory from '../pages/user/MembersDirectory';
 import Tasks from '../pages/user/Tasks';
@@ -29,6 +31,7 @@ import Profile from '../pages/user/Profile';
 
 // Admin Workspace Pages
 import AdminDashboard from '../pages/admin/AdminDashboard';
+import SecurityCenter from '../pages/admin/SecurityCenter';
 import UserManagement from '../pages/admin/UserManagement';
 import AuditLogs from '../pages/admin/AuditLogs';
 import AdminAnalytics from '../pages/admin/AdminAnalytics';
@@ -65,6 +68,8 @@ export default function AppRoutes() {
         <Route path="/projects" element={<Projects />} />
         <Route path="/projects/:projectId" element={<ProjectWorkspace />} />
         <Route path="/invitations" element={<ProjectInvitations />} />
+        <Route path="/organizations" element={<Organizations />} />
+        <Route path="/ai" element={<AICopilot />} />
         <Route path="/messages" element={<DirectMessages />} />
         <Route path="/chat" element={<DirectMessages />} />
         <Route path="/members" element={<MembersDirectory />} />
@@ -78,6 +83,14 @@ export default function AppRoutes() {
           element={
             <AdminRoute>
               <AdminDashboard />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/security"
+          element={
+            <AdminRoute>
+              <SecurityCenter />
             </AdminRoute>
           }
         />

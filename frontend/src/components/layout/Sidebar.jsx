@@ -15,7 +15,9 @@ import {
   WifiOff,
   Sparkles,
   Inbox,
-  X
+  X,
+  Building2,
+  ShieldAlert
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSocket } from '../../contexts/SocketContext';
@@ -26,17 +28,20 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
 
   const userNavItems = [
     { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { name: 'Organizations', path: '/organizations', icon: Building2 },
     { name: 'Projects', path: '/projects', icon: FolderKanban },
     { name: 'Invitations', path: '/invitations', icon: Inbox },
     { name: 'Direct Messages', path: '/messages', icon: MessageSquare },
     { name: 'Members Directory', path: '/members', icon: Users },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },
     { name: 'Files & Media', path: '/files', icon: FolderOpen },
+    { name: 'AI Copilot', path: '/ai', icon: Sparkles },
     { name: 'My Profile', path: '/profile', icon: User },
   ];
 
   const adminNavItems = [
     { name: 'Admin Overview', path: '/admin', icon: Shield, exact: true },
+    { name: 'Security Center', path: '/admin/security', icon: ShieldAlert },
     { name: 'Manage Users', path: '/admin/users', icon: Users },
     { name: 'Audit Logs', path: '/admin/audit-logs', icon: FileText },
     { name: 'Analytics', path: '/admin/analytics', icon: BarChart3 },

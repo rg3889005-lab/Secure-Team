@@ -12,6 +12,12 @@ const taskSchema = new mongoose.Schema(
       maxlength: [300, 'Title must not exceed 300 characters'],
     },
     description: { type: String, maxlength: 5000, default: '' },
+    organization: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Organization',
+      default: null,
+      index: true,
+    },
     project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
     creator: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     assignee: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

@@ -5,6 +5,7 @@ import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 import ErrorBoundary from '../components/common/ErrorBoundary';
 import SEO from '../components/common/SEO';
+import CommandPalette from '../components/common/CommandPalette';
 
 export default function AppLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -30,6 +31,7 @@ export default function AppLayout() {
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg)', width: '100%' }}>
       <SEO noindex={true} title="SecureTeam Workspace" />
+      <CommandPalette />
 
       {/* Mobile Drawer Backdrop */}
       {mobileNavOpen && (

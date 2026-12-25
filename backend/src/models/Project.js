@@ -39,6 +39,12 @@ const projectSchema = new mongoose.Schema(
       enum: ['private', 'public'],
       default: 'private',
     },
+    organization: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Organization',
+      default: null,
+      index: true,
+    },
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     teamLeader: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     members: [memberSchema],

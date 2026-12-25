@@ -30,6 +30,11 @@ const userSchema = new mongoose.Schema(
       enum: ['user', 'admin'],
       default: 'user',
     },
+    activeOrganization: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Organization',
+      default: null,
+    },
     avatar: { type: String, default: null },
     isEmailVerified: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
@@ -54,6 +59,19 @@ const userSchema = new mongoose.Schema(
 
     // Refresh tokens (hashed)
     refreshTokens: { type: [String], select: false, default: [] },
+
+    // Two-Factor Authentication (TOTP RFC 6238)
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorSecret: { type: String, select: false, default: null },
+    twoFactorPendingSecret: { type: String, select: false, default: null },
+    twoFactorRecoveryCodes: { type: [String], select: false, default: [] },
+
+    // Brute-force lockout tracking
+    failedLoginAttempts: { type: Number, default: 0, select: false },
+    lockUntil: { type: Date, default: null, select: false },
+
+    // Security & login device fingerprints (hashed UA + IP prefix)
+    knownDeviceHashes: { type: [String], select: false, default: [] },
 
     // Profile
     bio: { type: String, maxlength: 500, default: '' },
@@ -98,6 +116,12 @@ userSchema.methods.toSafeObject = function () {
   delete obj.passwordResetToken;
   delete obj.passwordResetExpires;
   delete obj.passwordResetAttempts;
+  delete obj.twoFactorSecret;
+  delete obj.twoFactorPendingSecret;
+  delete obj.twoFactorRecoveryCodes;
+  delete obj.failedLoginAttempts;
+  delete obj.lockUntil;
+  delete obj.knownDeviceHashes;
   return obj;
 };
 

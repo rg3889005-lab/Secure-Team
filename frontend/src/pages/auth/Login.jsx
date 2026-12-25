@@ -6,7 +6,7 @@ import SocialAuthButtons from '../../components/auth/SocialAuthButtons';
 import toast from 'react-hot-toast';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, completeTwoFactorLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -14,6 +14,8 @@ export default function Login() {
     email: location.state?.registeredEmail || '',
     password: '',
   });
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -36,11 +38,22 @@ export default function Login() {
     setErrorMsg('');
 
     try {
-      const payload = {
-        email: formData.email.trim(),
-        password: formData.password,
-      };
-      const user = await login(payload);
+      let result;
+      if (twoFactorChallenge) {
+        result = await completeTwoFactorLogin({ challengeToken: twoFactorChallenge, code: twoFactorCode.trim() });
+      } else {
+        const payload = {
+          email: formData.email.trim(),
+          password: formData.password,
+        };
+        result = await login(payload);
+        if (result?.requiresTwoFactor) {
+          setTwoFactorChallenge(result.challengeToken);
+          toast(result.message || 'Enter your 6-digit authenticator code.', { icon: '🔐' });
+          return;
+        }
+      }
+      const user = result;
       toast.success(`Welcome back, ${user.name || 'User'}!`);
 
       // Role-based / origin redirection (preserves invitation flow)
@@ -127,6 +140,34 @@ export default function Login() {
       </div>
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {twoFactorChallenge && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: 'var(--radius)', background: 'var(--primary-light)', border: '1px solid var(--primary)' }}>
+            <label style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--primary)' }}>
+              2FA Authenticator or Recovery Code
+            </label>
+            <input
+              type="text"
+              autoFocus
+              required
+              placeholder="123456 or XXXXX-XXXXX"
+              value={twoFactorCode}
+              onChange={(e) => setTwoFactorCode(e.target.value)}
+              style={{
+                width: '100%', padding: '10px 12px', borderRadius: 'var(--radius)',
+                border: '1px solid var(--border)', background: 'var(--bg-card)',
+                color: 'var(--text)', fontSize: '1rem', letterSpacing: '0.12em',
+                boxSizing: 'border-box', fontFamily: 'monospace',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => { setTwoFactorChallenge(null); setTwoFactorCode(''); }}
+              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.78rem', cursor: 'pointer', padding: 0 }}
+            >
+              ← Back to email & password
+            </button>
+          </div>
+        )}
         <div>
           <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
             Email Address

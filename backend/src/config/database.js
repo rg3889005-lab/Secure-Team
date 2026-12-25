@@ -79,17 +79,23 @@ const sanitizeMongoUri = (uri) => {
 const ensureAdminSeed = async () => {
   try {
     const User = require('../models/User');
-    const admin = await User.findOne({ email: 'admin@workspace.com' });
+    const adminEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@workspace.com').toLowerCase().trim();
+    const admin = await User.findOne({ email: adminEmail });
     if (!admin) {
+      const initialPassword = process.env.INITIAL_ADMIN_PASSWORD || (process.env.NODE_ENV !== 'production' ? 'AdminPassword123!' : null);
+      if (!initialPassword) {
+        console.warn('⚠️  [Seed] No initial admin exists and INITIAL_ADMIN_PASSWORD is not set in production. Skipping auto-seed.');
+        return;
+      }
       await User.create({
         name: 'System Administrator',
-        email: 'admin@workspace.com',
-        password: 'AdminPassword123!',
+        email: adminEmail,
+        password: initialPassword,
         role: 'admin',
         isEmailVerified: true,
         department: 'Engineering',
       });
-      console.log('✅ Default administrator seeded: admin@workspace.com / AdminPassword123!');
+      console.log(`✅ Default administrator account initialized for ${adminEmail} (password not logged for security).`);
     }
   } catch (err) {
     console.warn('Admin auto-seed error:', err.message);

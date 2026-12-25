@@ -541,7 +541,7 @@ const sendProjectInvitationEmail = async ({
   token,
   expiresAt,
 }) => {
-  const frontendUrl = process.env.FRONTEND_URL || 'https://secure-team.vercel.app';
+  const frontendUrl = (process.env.FRONTEND_URL || 'https://secure-team.vercel.app').replace(/\/+$/, '');
   const acceptUrl = `${frontendUrl}/invitations?token=${token}&action=accept`;
   const rejectUrl = `${frontendUrl}/invitations?token=${token}&action=reject`;
 
