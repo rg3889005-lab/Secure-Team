@@ -84,7 +84,10 @@ exports.getTasks = async (req, res, next) => {
 // POST /api/tasks
 exports.createTask = async (req, res, next) => {
   try {
-    const { title, description, projectId, assigneeId, status, priority, dueDate, tags } = req.body;
+    const {
+      title, description, projectId, assigneeId, status, priority, dueDate, tags,
+      sprint, recurrence, estimatedMinutes, subtasks, dependencies,
+    } = req.body;
 
     let targetProjectId = projectId;
     if (targetProjectId) {
@@ -102,16 +105,14 @@ exports.createTask = async (req, res, next) => {
       }
     } else {
       let defaultProject = await Project.findOne({
-        $or: [{ owner: req.user._id }, { 'members.user': req.user._id }]
+        $or: [{ owner: req.user._id }, { teamLeader: req.user._id }, { 'members.user': req.user._id }]
       });
       if (!defaultProject) {
-        defaultProject = await Project.findOne();
-      }
-      if (!defaultProject) {
         defaultProject = await Project.create({
-          name: 'General Workspace',
-          description: 'Default team collaboration workspace',
+          name: `${req.user.name.split(' ')[0]}'s Personal Workspace`,
+          description: 'Private default workspace for personal tasks',
           owner: req.user._id,
+          teamLeader: req.user._id,
           members: [{ user: req.user._id, role: 'owner' }],
         });
       }
@@ -128,6 +129,11 @@ exports.createTask = async (req, res, next) => {
       priority: priority || 'medium',
       dueDate: dueDate || null,
       tags: tags || [],
+      sprint: sprint ? String(sprint).trim() : '',
+      recurrence: ['none', 'daily', 'weekly', 'monthly'].includes(recurrence) ? recurrence : 'none',
+      estimatedMinutes: estimatedMinutes ? Math.max(0, Number(estimatedMinutes)) : 0,
+      subtasks: Array.isArray(subtasks) ? subtasks : [],
+      dependencies: Array.isArray(dependencies) ? dependencies : [],
     });
 
     await log({ actor: req.user._id, actorEmail: req.user.email, action: 'task:created', resource: 'Task', resourceId: task._id, req });
@@ -196,13 +202,26 @@ exports.updateTask = async (req, res, next) => {
       }
     }
 
-    const allowed = ['title', 'description', 'status', 'priority', 'dueDate', 'tags', 'isArchived'];
+    const allowed = [
+      'title', 'description', 'status', 'priority', 'dueDate', 'tags', 'isArchived',
+      'sprint', 'recurrence', 'estimatedMinutes', 'loggedMinutes', 'subtasks', 'dependencies',
+    ];
     const prevStatus = task.status;
     const prevAssignee = task.assignee?.toString();
 
     allowed.forEach((field) => {
       if (req.body[field] !== undefined) task[field] = req.body[field];
     });
+
+    if (req.body.addTimeMinutes && Number(req.body.addTimeMinutes) > 0) {
+      const mins = Math.min(1440, Math.round(Number(req.body.addTimeMinutes)));
+      task.timeEntries.push({
+        user: req.user._id,
+        minutes: mins,
+        note: String(req.body.timeNote || '').slice(0, 300),
+      });
+      task.loggedMinutes = (task.loggedMinutes || 0) + mins;
+    }
 
     // Handle assignee change
     if (req.body.assigneeId !== undefined) {

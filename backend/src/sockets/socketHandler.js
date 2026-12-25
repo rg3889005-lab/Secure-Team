@@ -123,10 +123,10 @@ const initializeSockets = (io) => {
       }
     });
 
-    // Project Typing Indicator (sent only to project room)
+    // Project Typing Indicator (authorized room members only)
     socket.on('project:typing', (data) => {
       const projectId = typeof data === 'string' ? data : data?.projectId;
-      if (projectId) {
+      if (projectId && socket.rooms.has(`project:${projectId}`)) {
         socket.to(`project:${projectId}`).emit('project:typing', {
           projectId,
           userId,
@@ -137,7 +137,7 @@ const initializeSockets = (io) => {
 
     socket.on('project:stop_typing', (data) => {
       const projectId = typeof data === 'string' ? data : data?.projectId;
-      if (projectId) {
+      if (projectId && socket.rooms.has(`project:${projectId}`)) {
         socket.to(`project:${projectId}`).emit('project:stop_typing', {
           projectId,
           userId,
@@ -145,16 +145,19 @@ const initializeSockets = (io) => {
       }
     });
 
-    // Project Message Read Receipt
+    // Project Message Read Receipt (verify room membership & message belongs to project)
     socket.on('project:read', async (data) => {
       try {
         const { projectId, messageId } = data || {};
-        if (projectId && messageId) {
-          await ProjectMessage.findByIdAndUpdate(messageId, {
-            $addToSet: { readBy: { user: userId, readAt: new Date() } },
-          });
-          socket.to(`project:${projectId}`).emit('project:read', { projectId, messageId, userId });
-        }
+        if (!projectId || !messageId) return;
+        const project = await Project.findById(projectId);
+        if (!project || !project.isMember(userId)) return;
+
+        await ProjectMessage.findOneAndUpdate(
+          { _id: messageId, project: project._id },
+          { $addToSet: { readBy: { user: userId, readAt: new Date() } } }
+        );
+        socket.to(`project:${projectId}`).emit('project:read', { projectId, messageId, userId });
       } catch {}
     });
 
@@ -250,10 +253,10 @@ const initializeSockets = (io) => {
     socket.on('chat:message', handleSendDM); // Legacy compatibility
     socket.on('chat:send', handleSendDM); // Legacy compatibility
 
-    // DM Typing Indicator
+    // DM Typing Indicator (authorized conversation room members only)
     socket.on('dm:typing', (data) => {
       const convId = typeof data === 'string' ? data : data?.conversationId;
-      if (convId) {
+      if (convId && socket.rooms.has(`dm:${convId}`)) {
         socket.to(`dm:${convId}`).emit('dm:typing', {
           conversationId: convId,
           userId,
@@ -264,7 +267,7 @@ const initializeSockets = (io) => {
 
     socket.on('dm:stop_typing', (data) => {
       const convId = typeof data === 'string' ? data : data?.conversationId;
-      if (convId) {
+      if (convId && socket.rooms.has(`dm:${convId}`)) {
         socket.to(`dm:${convId}`).emit('dm:stop_typing', {
           conversationId: convId,
           userId,
@@ -272,16 +275,19 @@ const initializeSockets = (io) => {
       }
     });
 
-    // DM Read Receipt
+    // DM Read Receipt (verify participant & message belongs to conversation)
     socket.on('dm:read', async (data) => {
       try {
         const { conversationId, messageId } = data || {};
-        if (conversationId && messageId) {
-          await DirectMessage.findByIdAndUpdate(messageId, {
-            $addToSet: { readBy: { user: userId, readAt: new Date() } },
-          });
-          socket.to(`dm:${conversationId}`).emit('dm:read', { conversationId, messageId, userId });
-        }
+        if (!conversationId || !messageId) return;
+        const conversation = await Conversation.findById(conversationId);
+        if (!conversation || !conversation.isParticipant(userId)) return;
+
+        await DirectMessage.findOneAndUpdate(
+          { _id: messageId, conversation: conversation._id },
+          { $addToSet: { readBy: { user: userId, readAt: new Date() } } }
+        );
+        socket.to(`dm:${conversationId}`).emit('dm:read', { conversationId, messageId, userId });
       } catch {}
     });
 

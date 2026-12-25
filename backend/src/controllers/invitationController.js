@@ -8,6 +8,7 @@ const User = require('../models/User');
 const emailService = require('../services/emailService');
 const { createNotification } = require('../services/notificationService');
 const { log } = require('../services/auditService');
+const { buildInvitationAcceptUrl } = require('../utils/frontendUrl');
 
 // POST /api/projects/:projectId/invitations
 // Team leader sends email invitation to join the project
@@ -75,7 +76,10 @@ exports.sendInvitation = async (req, res, next) => {
       expiresAt,
     });
 
-    // Send email invitation through Nodemailer
+    // Build canonical validated frontend invitation URL (raw token is never stored in DB or logged)
+    const inviteUrl = buildInvitationAcceptUrl(rawToken);
+
+    // Attempt email invitation through the configured provider (SMTP or Gmail API)
     const emailResult = await emailService.sendProjectInvitationEmail({
       to: normalizedEmail,
       inviterName: req.user.name,
@@ -86,34 +90,22 @@ exports.sendInvitation = async (req, res, next) => {
       expiresAt,
     });
 
-    // If email delivery failed, roll back the newly created invitation record
-    // to preserve database and email state consistency, and allow immediate retry
-    if (!emailResult.success) {
-      await ProjectInvitation.findByIdAndDelete(invitation._id);
-      console.error(`[ProjectInvitation] Email dispatch failed for ${normalizedEmail}: ${emailResult.error}`);
+    const emailSent = Boolean(emailResult.success);
+    const emailErrorCode = emailSent ? null : (emailResult.code || (emailResult.skipped ? 'MISSING_CONFIGURATION' : 'SEND_FAILED'));
+    let emailError = null;
 
-      const code = emailResult.code;
-      let userFriendlyMessage = 'Email service is temporarily unavailable. Please try again.';
-
-      if (code === 'MISSING_CONFIGURATION' || code === 'MISSING_CREDENTIALS' || emailResult.skipped) {
-        userFriendlyMessage = 'Email service is not configured. Please contact the administrator.';
-      } else if (code === 'AUTH_FAILED' || code === 'EAUTH') {
-        userFriendlyMessage = 'Email authentication failed. Please check the email provider configuration.';
-      } else if (code === 'CONNECTION_FAILED' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED' || code === 'ESOCKET') {
-        userFriendlyMessage = 'Email service is temporarily unavailable. Please try again.';
+    if (!emailSent) {
+      console.warn(`[ProjectInvitation] Email dispatch did not succeed for ${normalizedEmail}: ${emailResult.error} [code=${emailErrorCode}]`);
+      if (emailErrorCode === 'MISSING_CONFIGURATION' || emailErrorCode === 'MISSING_CREDENTIALS' || emailResult.skipped) {
+        emailError = 'Email delivery is not configured on this server yet.';
+      } else if (emailErrorCode === 'AUTH_FAILED' || emailErrorCode === 'EAUTH') {
+        emailError = 'Email authentication failed. Please check the email provider configuration.';
+      } else {
+        emailError = 'Email service is temporarily unavailable.';
       }
-
-      return res.status(502).json({
-        success: false,
-        message: userFriendlyMessage,
-        code: code || 'SEND_FAILED',
-        provider: emailResult.provider || 'unknown',
-        missing: emailResult.missing || [],
-        details: process.env.NODE_ENV !== 'production' ? emailResult.error : undefined,
-      });
     }
 
-    // Notify registered recipient via real-time Socket.io and in-app Notification if account exists
+    // Always deliver real-time Socket.io and in-app Notification when recipient already has an account
     if (existingUser) {
       const io = req.app.get('io');
       await createNotification(
@@ -146,18 +138,40 @@ exports.sendInvitation = async (req, res, next) => {
       resource: 'ProjectInvitation',
       resourceId: invitation._id,
       req,
-      details: { projectId: project._id, recipientEmail: normalizedEmail, role: assignedRole },
+      details: {
+        projectId: project._id,
+        recipientEmail: normalizedEmail,
+        role: assignedRole,
+        emailSent,
+        emailErrorCode,
+        recipientRegistered: Boolean(existingUser),
+      },
     });
+
+    const responseMessage = emailSent
+      ? 'Project invitation email sent successfully!'
+      : existingUser
+        ? `Invitation sent in-app to ${normalizedEmail}! ${emailError} You can also share the invite link below.`
+        : `Invitation created for ${normalizedEmail}! ${emailError} Copy and share the invite link below so they can join.`;
 
     res.status(201).json({
       success: true,
-      message: 'Project invitation email sent successfully!',
+      emailSent,
+      emailErrorCode,
+      emailError,
+      recipientRegistered: Boolean(existingUser),
+      message: responseMessage,
       data: {
         _id: invitation._id,
         recipientEmail: normalizedEmail,
         role: assignedRole,
         expiresAt,
         status: 'pending',
+        emailSent,
+        emailErrorCode,
+        emailError,
+        recipientRegistered: Boolean(existingUser),
+        inviteUrl,
       },
     });
   } catch (err) {
@@ -216,8 +230,9 @@ exports.resendInvitation = async (req, res, next) => {
     // Generate fresh secure token (invalidates previous token)
     const { rawToken, tokenHash } = ProjectInvitation.generateToken();
     const newExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // fresh 48 hours
+    const inviteUrl = buildInvitationAcceptUrl(rawToken);
 
-    // Send new invitation email through Nodemailer
+    // Send new invitation email through the active provider (SMTP or Gmail API)
     const emailResult = await emailService.sendProjectInvitationEmail({
       to: invitation.recipientEmail,
       inviterName: req.user.name,
@@ -228,27 +243,25 @@ exports.resendInvitation = async (req, res, next) => {
       expiresAt: newExpiresAt,
     });
 
-    if (!emailResult.success) {
-      console.error(`[ProjectInvitation] Resend email failed for ${invitation.recipientEmail}: ${emailResult.error}`);
-      const code = emailResult.code;
-      let userFriendlyMessage = 'Email service is temporarily unavailable. Please try again.';
+    const emailSent = Boolean(emailResult.success);
+    const emailErrorCode = emailSent ? null : (emailResult.code || (emailResult.skipped ? 'MISSING_CONFIGURATION' : 'SEND_FAILED'));
 
-      if (code === 'MISSING_CONFIGURATION' || code === 'MISSING_CREDENTIALS' || emailResult.skipped) {
-        userFriendlyMessage = 'Email service is not configured. Please contact the administrator.';
-      } else if (code === 'AUTH_FAILED' || code === 'EAUTH') {
-        userFriendlyMessage = 'Email authentication failed. Please check the email provider configuration.';
-      } else if (code === 'CONNECTION_FAILED' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED' || code === 'ESOCKET') {
-        userFriendlyMessage = 'Email service is temporarily unavailable. Please try again.';
+    if (!emailSent) {
+      console.warn(`[ProjectInvitation] Resend email did not succeed for ${invitation.recipientEmail}: ${emailResult.error} [code=${emailErrorCode}]`);
+      // Only hard-fail if email IS configured and encountered a real provider error
+      if (emailErrorCode !== 'MISSING_CONFIGURATION' && emailErrorCode !== 'MISSING_CREDENTIALS' && !emailResult.skipped) {
+        let userFriendlyMessage = 'Email service is temporarily unavailable. Please try again.';
+        if (emailErrorCode === 'AUTH_FAILED' || emailErrorCode === 'EAUTH') {
+          userFriendlyMessage = 'Email authentication failed. Please check the email provider configuration.';
+        }
+        return res.status(502).json({
+          success: false,
+          message: userFriendlyMessage,
+          code: emailErrorCode,
+          provider: emailResult.provider || 'unknown',
+          details: process.env.NODE_ENV !== 'production' ? emailResult.error : undefined,
+        });
       }
-
-      return res.status(502).json({
-        success: false,
-        message: userFriendlyMessage,
-        code: code || 'SEND_FAILED',
-        provider: emailResult.provider || 'unknown',
-        missing: emailResult.missing || [],
-        details: process.env.NODE_ENV !== 'production' ? emailResult.error : undefined,
-      });
     }
 
     // Update invitation with new token and refreshed expiration
@@ -258,6 +271,32 @@ exports.resendInvitation = async (req, res, next) => {
     invitation.inviter = req.user._id;
     await invitation.save();
 
+    // Notify registered recipient again if email isn't configured
+    const existingUser = !emailSent ? await User.findOne({ email: invitation.recipientEmail }) : null;
+    if (existingUser) {
+      const io = req.app.get('io');
+      await createNotification(
+        {
+          recipient: existingUser._id,
+          actor: req.user._id,
+          type: 'project:invited',
+          title: 'Project Invitation',
+          message: `${req.user.name} reminded you to join "${project.name}" as a ${invitation.role}.`,
+          link: `/invitations`,
+        },
+        io
+      );
+      if (io) {
+        io.to(`user:${existingUser._id}`).emit('invitation:new', {
+          _id: invitation._id,
+          project: { _id: project._id, name: project.name },
+          inviter: { name: req.user.name, avatar: req.user.avatar },
+          role: invitation.role,
+          expiresAt: newExpiresAt,
+        });
+      }
+    }
+
     await log({
       actor: req.user._id,
       actorEmail: req.user.email,
@@ -265,18 +304,31 @@ exports.resendInvitation = async (req, res, next) => {
       resource: 'ProjectInvitation',
       resourceId: invitation._id,
       req,
-      details: { projectId: project._id, recipientEmail: invitation.recipientEmail },
+      details: { projectId: project._id, recipientEmail: invitation.recipientEmail, emailSent, emailErrorCode },
     });
+
+    const emailError = emailSent ? null : 'Email delivery is not configured on this server yet.';
 
     res.json({
       success: true,
-      message: 'Project invitation email sent successfully!',
+      emailSent,
+      emailErrorCode,
+      emailError,
+      recipientRegistered: Boolean(invitation.recipientUser || existingUser),
+      message: emailSent
+        ? 'Project invitation email sent successfully!'
+        : `Invite link refreshed for ${invitation.recipientEmail}! ${emailError} Copy and share the new link below.`,
       data: {
         _id: invitation._id,
         recipientEmail: invitation.recipientEmail,
         role: invitation.role,
         expiresAt: newExpiresAt,
         status: 'pending',
+        emailSent,
+        emailErrorCode,
+        emailError,
+        recipientRegistered: Boolean(invitation.recipientUser || existingUser),
+        inviteUrl,
       },
     });
   } catch (err) {

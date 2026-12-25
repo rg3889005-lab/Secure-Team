@@ -641,7 +641,7 @@ exports.getProjectMessages = async (req, res, next) => {
 exports.sendProjectMessage = async (req, res, next) => {
   try {
     const { projectId } = req.params;
-    const { content, attachments } = req.body;
+    const { content, attachments, parentMessage, mentions } = req.body;
 
     if (!content || !content.trim()) {
       return res.status(400).json({ success: false, message: 'Message content is required.' });
@@ -654,11 +654,19 @@ exports.sendProjectMessage = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Access denied: Cannot send message to a project you are not a member of.' });
     }
 
+    let validParent = null;
+    if (parentMessage && mongoose.Types.ObjectId.isValid(parentMessage)) {
+      const parent = await ProjectMessage.findOne({ _id: parentMessage, project: project._id, isDeleted: false });
+      if (parent) validParent = parent._id;
+    }
+
     const message = await ProjectMessage.create({
       project: project._id,
       sender: req.user._id,
       content: content.trim(),
       attachments: Array.isArray(attachments) ? attachments : [],
+      parentMessage: validParent,
+      mentions: Array.isArray(mentions) ? mentions.filter((id) => mongoose.Types.ObjectId.isValid(id)) : [],
       readBy: [{ user: req.user._id, readAt: new Date() }],
     });
 
@@ -671,6 +679,133 @@ exports.sendProjectMessage = async (req, res, next) => {
     }
 
     res.status(201).json({ success: true, data: populated });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/projects/:projectId/messages/:messageId/react
+// Toggle an emoji reaction on a project message (member-only)
+exports.toggleMessageReaction = async (req, res, next) => {
+  try {
+    const { projectId, messageId } = req.params;
+    const emoji = String(req.body.emoji || '').trim();
+    if (!emoji || emoji.length > 16) {
+      return res.status(400).json({ success: false, message: 'Valid emoji reaction is required.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(projectId) || !mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ success: false, message: 'Invalid ID format.' });
+    }
+
+    const project = await Project.findById(projectId);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found.' });
+    if (!project.isMember(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Access denied: Project members only.' });
+    }
+
+    const message = await ProjectMessage.findOne({ _id: messageId, project: project._id, isDeleted: false });
+    if (!message) return res.status(404).json({ success: false, message: 'Message not found.' });
+
+    const uid = req.user._id.toString();
+    const existingIdx = message.reactions.findIndex((r) => r.emoji === emoji && r.user.toString() === uid);
+    if (existingIdx >= 0) {
+      message.reactions.splice(existingIdx, 1);
+    } else {
+      message.reactions.push({ emoji, user: req.user._id });
+    }
+    await message.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`project:${project._id}`).emit('project:message:updated', {
+        _id: message._id,
+        reactions: message.reactions,
+        isPinned: message.isPinned,
+      });
+    }
+
+    res.json({ success: true, data: message });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /api/projects/:projectId/messages/:messageId/pin
+// Pin or unpin a project message (project owner/team leader only)
+exports.togglePinMessage = async (req, res, next) => {
+  try {
+    const { projectId, messageId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(projectId) || !mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ success: false, message: 'Invalid ID format.' });
+    }
+
+    const project = await Project.findById(projectId);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found.' });
+    if (!project.isLeader(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Only project leaders can pin or unpin messages.' });
+    }
+
+    const message = await ProjectMessage.findOne({ _id: messageId, project: project._id, isDeleted: false });
+    if (!message) return res.status(404).json({ success: false, message: 'Message not found.' });
+
+    message.isPinned = typeof req.body.isPinned === 'boolean' ? req.body.isPinned : !message.isPinned;
+    await message.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`project:${project._id}`).emit('project:message:updated', {
+        _id: message._id,
+        isPinned: message.isPinned,
+      });
+    }
+
+    res.json({ success: true, data: message });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /api/projects/:projectId/messages/:messageId
+// Edit a project message (sender only)
+exports.editProjectMessage = async (req, res, next) => {
+  try {
+    const { projectId, messageId } = req.params;
+    const content = String(req.body.content || '').trim();
+    if (!content) {
+      return res.status(400).json({ success: false, message: 'Updated message content is required.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(projectId) || !mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ success: false, message: 'Invalid ID format.' });
+    }
+
+    const project = await Project.findById(projectId);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found.' });
+    if (!project.isMember(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Access denied: Project members only.' });
+    }
+
+    const message = await ProjectMessage.findOne({ _id: messageId, project: project._id, isDeleted: false });
+    if (!message) return res.status(404).json({ success: false, message: 'Message not found.' });
+    if (message.sender.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Only the message author can edit this message.' });
+    }
+
+    message.content = content;
+    message.isEdited = true;
+    message.editedAt = new Date();
+    await message.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`project:${project._id}`).emit('project:message:updated', {
+        _id: message._id,
+        content: message.content,
+        isEdited: true,
+        editedAt: message.editedAt,
+      });
+    }
+
+    res.json({ success: true, data: message });
   } catch (err) {
     next(err);
   }

@@ -28,8 +28,10 @@ export default function Tasks() {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState('board'); // 'board' or 'list'
+  const [viewMode, setViewMode] = useState('board'); // 'board' | 'list' | 'gantt'
   const [searchTerm, setSearchTerm] = useState('');
+  const [draggedTaskId, setDraggedTaskId] = useState(null);
+  const [dragOverCol, setDragOverCol] = useState(null);
 
   // New Task Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -40,6 +42,9 @@ export default function Tasks() {
     priority: 'medium',
     projectId: '',
     dueDate: '',
+    sprint: '',
+    recurrence: 'none',
+    estimatedMinutes: '',
   });
   const [creating, setCreating] = useState(false);
 
@@ -47,6 +52,9 @@ export default function Tasks() {
   const [selectedTask, setSelectedTask] = useState(null);
   const [newComment, setNewComment] = useState('');
   const [commenting, setCommenting] = useState(false);
+  const [newSubtask, setNewSubtask] = useState('');
+  const [timeLogMinutes, setTimeLogMinutes] = useState('');
+  const [timeLogNote, setTimeLogNote] = useState('');
 
   const fetchTasks = async () => {
     try {
@@ -85,6 +93,9 @@ export default function Tasks() {
         priority: (newTask.priority || 'medium').toLowerCase(),
         dueDate: newTask.dueDate || null,
         projectId: newTask.projectId || undefined,
+        sprint: newTask.sprint?.trim() || '',
+        recurrence: newTask.recurrence || 'none',
+        estimatedMinutes: newTask.estimatedMinutes ? Number(newTask.estimatedMinutes) : 0,
       };
       const res = await taskService.createTask(payload);
       toast.success('Task created successfully');
@@ -93,7 +104,17 @@ export default function Tasks() {
         setTasks((prev) => [created, ...prev.filter((t) => t._id !== created._id)]);
       }
       setShowCreateModal(false);
-      setNewTask({ title: '', description: '', status: 'todo', priority: 'medium', dueDate: '' });
+      setNewTask({
+        title: '',
+        description: '',
+        status: 'todo',
+        priority: 'medium',
+        projectId: '',
+        dueDate: '',
+        sprint: '',
+        recurrence: 'none',
+        estimatedMinutes: '',
+      });
       fetchTasks();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create task');
@@ -107,11 +128,68 @@ export default function Tasks() {
       setTasks((prev) =>
         prev.map((t) => (t._id === taskId ? { ...t, status: newStatus } : t))
       );
+      if (selectedTask?._id === taskId) {
+        setSelectedTask((prev) => ({ ...prev, status: newStatus }));
+      }
       await taskService.updateTask(taskId, { status: newStatus });
       toast.success(`Status updated to ${newStatus}`);
-    } catch (err) {
+    } catch {
       toast.error('Failed to update status');
       fetchTasks();
+    }
+  };
+
+  const handleToggleSubtask = async (idx) => {
+    if (!selectedTask) return;
+    const updatedSubtasks = (selectedTask.subtasks || []).map((st, i) =>
+      i === idx ? { ...st, completed: !st.completed } : st
+    );
+    try {
+      const res = await taskService.updateTask(selectedTask._id, { subtasks: updatedSubtasks });
+      const updated = res.data?.data || { ...selectedTask, subtasks: updatedSubtasks };
+      setSelectedTask(updated);
+      setTasks((prev) => prev.map((t) => (t._id === selectedTask._id ? updated : t)));
+    } catch {
+      toast.error('Failed to update subtask');
+    }
+  };
+
+  const handleAddSubtask = async (e) => {
+    e.preventDefault();
+    if (!selectedTask || !newSubtask.trim()) return;
+    const updatedSubtasks = [...(selectedTask.subtasks || []), { title: newSubtask.trim(), completed: false }];
+    try {
+      const res = await taskService.updateTask(selectedTask._id, { subtasks: updatedSubtasks });
+      const updated = res.data?.data || { ...selectedTask, subtasks: updatedSubtasks };
+      setSelectedTask(updated);
+      setTasks((prev) => prev.map((t) => (t._id === selectedTask._id ? updated : t)));
+      setNewSubtask('');
+      toast.success('Subtask added');
+    } catch {
+      toast.error('Failed to add subtask');
+    }
+  };
+
+  const handleLogTime = async (e) => {
+    e.preventDefault();
+    const mins = Number(timeLogMinutes);
+    if (!selectedTask || !mins || mins <= 0) return;
+    try {
+      const res = await taskService.updateTask(selectedTask._id, {
+        addTimeMinutes: mins,
+        timeNote: timeLogNote.trim(),
+      });
+      const updated = res.data?.data || {
+        ...selectedTask,
+        loggedMinutes: (selectedTask.loggedMinutes || 0) + mins,
+      };
+      setSelectedTask(updated);
+      setTasks((prev) => prev.map((t) => (t._id === selectedTask._id ? updated : t)));
+      setTimeLogMinutes('');
+      setTimeLogNote('');
+      toast.success(`Logged ${mins}m`);
+    } catch {
+      toast.error('Failed to log time');
     }
   };
 
@@ -215,6 +293,24 @@ export default function Tasks() {
             >
               <ListIcon size={15} /> List
             </button>
+            <button
+              onClick={() => setViewMode('gantt')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                border: 'none',
+                background: viewMode === 'gantt' ? 'var(--primary-light)' : 'transparent',
+                color: viewMode === 'gantt' ? 'var(--primary)' : 'var(--text-muted)',
+                borderRadius: 'var(--radius-sm)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <Calendar size={15} /> Timeline
+            </button>
           </div>
 
           <button
@@ -283,14 +379,35 @@ export default function Tasks() {
             return (
               <div
                 key={col.id}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverCol !== col.id) setDragOverCol(col.id);
+                }}
+                onDragLeave={() => {
+                  if (dragOverCol === col.id) setDragOverCol(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const droppedId = e.dataTransfer.getData('text/plain') || draggedTaskId;
+                  setDragOverCol(null);
+                  setDraggedTaskId(null);
+                  if (droppedId) {
+                    const existing = tasks.find((t) => t._id === droppedId);
+                    const normalized = (existing?.status || 'todo').toLowerCase().replace('_', '-');
+                    if (existing && normalized !== col.id) {
+                      handleStatusChange(droppedId, col.id);
+                    }
+                  }
+                }}
                 style={{
                   background: 'var(--bg-card)',
-                  border: '1px solid var(--border)',
+                  border: dragOverCol === col.id ? `2px dashed ${col.color}` : '1px solid var(--border)',
                   borderRadius: 'var(--radius-lg)',
                   display: 'flex',
                   flexDirection: 'column',
                   maxHeight: 'calc(100vh - 260px)',
-                  minHeight: 400
+                  minHeight: 400,
+                  transition: 'border-color 0.15s ease'
                 }}
               >
                 {/* Column Header */}
@@ -343,13 +460,24 @@ export default function Tasks() {
                     colTasks.map((t) => (
                       <div
                         key={t._id}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggedTaskId(t._id);
+                          e.dataTransfer.setData('text/plain', t._id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => {
+                          setDraggedTaskId(null);
+                          setDragOverCol(null);
+                        }}
                         onClick={() => setSelectedTask(t)}
                         style={{
                           background: 'var(--bg)',
                           border: '1px solid var(--border)',
                           borderRadius: 'var(--radius)',
                           padding: '12px',
-                          cursor: 'pointer',
+                          cursor: 'grab',
+                          opacity: draggedTaskId === t._id ? 0.5 : 1,
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 8,
@@ -409,10 +537,22 @@ export default function Tasks() {
                           </p>
                         )}
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <MessageSquare size={13} />
-                            <span>{t.comments?.length || 0}</span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: '0.75rem', color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                              <MessageSquare size={13} /> {t.comments?.length || 0}
+                            </span>
+                            {(t.subtasks?.length || 0) > 0 && (
+                              <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                                <CheckSquare size={13} />
+                                {t.subtasks.filter((s) => s.completed).length}/{t.subtasks.length}
+                              </span>
+                            )}
+                            {(t.loggedMinutes || 0) > 0 && (
+                              <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                                <Clock size={12} /> {t.loggedMinutes}m
+                              </span>
+                            )}
                           </div>
 
                           {t.dueDate && (
@@ -422,6 +562,11 @@ export default function Tasks() {
                             </div>
                           )}
                         </div>
+                        {t.sprint && (
+                          <span style={{ fontSize: '0.68rem', color: 'var(--primary)', fontWeight: 600 }}>
+                            Sprint: {t.sprint}
+                          </span>
+                        )}
                       </div>
                     ))
                   )}
@@ -429,6 +574,102 @@ export default function Tasks() {
               </div>
             );
           })}
+        </div>
+      ) : viewMode === 'gantt' ? (
+        /* Timeline / Gantt View */
+        <div style={{
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border)',
+          borderRadius: 'var(--radius-lg)',
+          padding: 20,
+          overflowX: 'auto'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text)' }}>
+              Task Timeline & Sprint Schedule
+            </h3>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              Click any task bar to view details, subtasks & time logs
+            </span>
+          </div>
+          {(() => {
+            const dated = [...filteredTasks].sort((a, b) => {
+              const ta = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+              const tb = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+              return ta - tb;
+            });
+            if (dated.length === 0) {
+              return <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-muted)' }}>No tasks found</div>;
+            }
+            const now = Date.now();
+            const times = dated.filter((t) => t.dueDate).map((t) => new Date(t.dueDate).getTime());
+            const minT = times.length ? Math.min(now - 3 * 86400000, ...times) : now;
+            const maxT = times.length ? Math.max(now + 14 * 86400000, ...times) : now + 14 * 86400000;
+            const span = Math.max(86400000, maxT - minT);
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 640 }}>
+                {dated.map((t) => {
+                  const statusNorm = (t.status || 'todo').toLowerCase().replace('_', '-');
+                  const colMeta = STATUS_COLUMNS.find((c) => c.id === statusNorm) || STATUS_COLUMNS[0];
+                  const startMs = t.createdAt ? new Date(t.createdAt).getTime() : now;
+                  const endMs = t.dueDate ? new Date(t.dueDate).getTime() : startMs + 5 * 86400000;
+                  const leftPct = Math.max(0, Math.min(85, ((Math.min(startMs, endMs) - minT) / span) * 100));
+                  const widthPct = Math.max(10, Math.min(100 - leftPct, ((Math.abs(endMs - startMs) || 3 * 86400000) / span) * 100));
+                  const isOverdue = t.dueDate && endMs < now && statusNorm !== 'done';
+
+                  return (
+                    <div
+                      key={t._id}
+                      onClick={() => setSelectedTask(t)}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '220px 1fr',
+                        alignItems: 'center',
+                        gap: 14,
+                        padding: '8px 10px',
+                        borderRadius: 'var(--radius)',
+                        border: '1px solid var(--border)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <div style={{ overflow: 'hidden' }}>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {t.title}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: isOverdue ? 'var(--danger)' : 'var(--text-muted)' }}>
+                          {t.sprint ? `${t.sprint} • ` : ''}
+                          {t.dueDate ? `Due ${new Date(t.dueDate).toLocaleDateString()}` : 'No due date'}
+                          {isOverdue ? ' (Overdue)' : ''}
+                        </div>
+                      </div>
+                      <div style={{ position: 'relative', height: 28, background: 'var(--bg-hover)', borderRadius: 6, overflow: 'hidden' }}>
+                        <div style={{
+                          position: 'absolute',
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          top: 4,
+                          bottom: 4,
+                          borderRadius: 4,
+                          background: isOverdue ? 'var(--danger)' : colMeta.color,
+                          display: 'flex',
+                          alignItems: 'center',
+                          padding: '0 8px',
+                          color: '#fff',
+                          fontSize: '0.7rem',
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden'
+                        }}>
+                          {colMeta.label}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       ) : (
         /* List View */
@@ -457,7 +698,7 @@ export default function Tasks() {
                     <td style={{ padding: '14px 16px', color: 'var(--text)', fontWeight: 600 }}>{t.title}</td>
                     <td style={{ padding: '14px 16px' }}>
                       <select
-                        value={t.status || 'TODO'}
+                        value={(t.status || 'todo').toLowerCase().replace('_', '-')}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => handleStatusChange(t._id, e.target.value)}
                         style={{
@@ -469,10 +710,10 @@ export default function Tasks() {
                           fontSize: '0.8rem'
                         }}
                       >
-                        <option value="TODO">To Do</option>
-                        <option value="IN_PROGRESS">In Progress</option>
-                        <option value="REVIEW">Review</option>
-                        <option value="DONE">Done</option>
+                        <option value="todo">To Do</option>
+                        <option value="in-progress">In Progress</option>
+                        <option value="review">Review</option>
+                        <option value="done">Done</option>
                       </select>
                     </td>
                     <td style={{ padding: '14px 16px' }}>
@@ -534,6 +775,7 @@ export default function Tasks() {
             boxSizing: 'border-box',
             boxShadow: 'var(--shadow-lg)',
             maxHeight: '90vh',
+            overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column'
           }}>
@@ -558,9 +800,73 @@ export default function Tasks() {
               </button>
             </div>
 
-            <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 20 }}>
+            <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 14 }}>
               {selectedTask.description || 'No additional details provided.'}
             </p>
+
+            {/* Subtasks & Time Tracking */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 14, borderTop: '1px solid var(--border)', paddingTop: 14, marginBottom: 14 }}>
+              <div>
+                <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)', margin: '0 0 8px 0' }}>
+                  Subtasks ({(selectedTask.subtasks || []).filter((s) => s.completed).length}/{selectedTask.subtasks?.length || 0})
+                </h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                  {(selectedTask.subtasks || []).map((st, idx) => (
+                    <label key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--text)', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={Boolean(st.completed)} onChange={() => handleToggleSubtask(idx)} />
+                      <span style={{ textDecoration: st.completed ? 'line-through' : 'none', opacity: st.completed ? 0.65 : 1 }}>
+                        {st.title}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <form onSubmit={handleAddSubtask} style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type="text"
+                    placeholder="Add subtask..."
+                    value={newSubtask}
+                    onChange={(e) => setNewSubtask(e.target.value)}
+                    style={{ flex: 1, padding: '7px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', fontSize: '0.8rem', color: 'var(--text)' }}
+                  />
+                  <button type="submit" style={{ padding: '7px 12px', background: 'var(--bg-hover)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', cursor: 'pointer' }}>
+                    Add
+                  </button>
+                </form>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)', margin: 0 }}>
+                    Time Tracking
+                  </h4>
+                  <span style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 600 }}>
+                    Logged: {selectedTask.loggedMinutes || 0}m
+                    {selectedTask.estimatedMinutes ? ` / Est: ${selectedTask.estimatedMinutes}m` : ''}
+                  </span>
+                </div>
+                <form onSubmit={handleLogTime} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    type="number"
+                    min="1"
+                    max="1440"
+                    placeholder="Mins"
+                    value={timeLogMinutes}
+                    onChange={(e) => setTimeLogMinutes(e.target.value)}
+                    style={{ width: 80, padding: '7px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', fontSize: '0.8rem', color: 'var(--text)' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Note (optional)"
+                    value={timeLogNote}
+                    onChange={(e) => setTimeLogNote(e.target.value)}
+                    style={{ flex: 1, minWidth: 120, padding: '7px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', fontSize: '0.8rem', color: 'var(--text)' }}
+                  />
+                  <button type="submit" style={{ padding: '7px 12px', background: 'var(--primary-light)', border: 'none', borderRadius: 'var(--radius)', fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary)', cursor: 'pointer' }}>
+                    Log Time
+                  </button>
+                </form>
+              </div>
+            </div>
 
             {/* Comments List */}
             <div style={{ flex: 1, overflowY: 'auto', borderTop: '1px solid var(--border)', paddingTop: 16, marginBottom: 16 }}>
@@ -783,6 +1089,103 @@ export default function Tasks() {
                     <option value="review">Review</option>
                     <option value="done">Done</option>
                   </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                    Due Date
+                  </label>
+                  <input
+                    type="date"
+                    value={newTask.dueDate}
+                    onChange={(e) => setNewTask({ ...newTask, dueDate: e.target.value })}
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      background: 'var(--bg-input)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--radius)',
+                      fontSize: '0.9rem',
+                      color: 'var(--text)',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                    Sprint Label
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Sprint 1"
+                    value={newTask.sprint}
+                    onChange={(e) => setNewTask({ ...newTask, sprint: e.target.value })}
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      background: 'var(--bg-input)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--radius)',
+                      fontSize: '0.9rem',
+                      color: 'var(--text)',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                    Recurrence
+                  </label>
+                  <select
+                    value={newTask.recurrence}
+                    onChange={(e) => setNewTask({ ...newTask, recurrence: e.target.value })}
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      background: 'var(--bg-input)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--radius)',
+                      fontSize: '0.9rem',
+                      color: 'var(--text)',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="none">None</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                    Estimate (minutes)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 120"
+                    value={newTask.estimatedMinutes}
+                    onChange={(e) => setNewTask({ ...newTask, estimatedMinutes: e.target.value })}
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      background: 'var(--bg-input)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--radius)',
+                      fontSize: '0.9rem',
+                      color: 'var(--text)',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
                 </div>
               </div>
 

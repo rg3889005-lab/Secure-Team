@@ -22,7 +22,9 @@ export const SocketProvider = ({ children }) => {
       return;
     }
 
-    const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+    const derivedSocketUrl = apiBase.replace(/\/api(?:\/v\d+)?\/?$/, '');
+    const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || derivedSocketUrl;
 
     const newSocket = io(SOCKET_URL, {
       auth: { token: accessToken },

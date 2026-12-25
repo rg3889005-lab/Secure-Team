@@ -35,6 +35,17 @@ const projectMessageSchema = new mongoose.Schema(
         readAt: { type: Date, default: Date.now },
       },
     ],
+    parentMessage: { type: mongoose.Schema.Types.ObjectId, ref: 'ProjectMessage', default: null },
+    mentions: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    reactions: [
+      {
+        emoji: { type: String, required: true, maxlength: 16 },
+        user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+      },
+    ],
+    isPinned: { type: Boolean, default: false },
+    isEdited: { type: Boolean, default: false },
+    editedAt: { type: Date, default: null },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },

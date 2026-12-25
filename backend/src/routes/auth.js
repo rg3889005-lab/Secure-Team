@@ -12,6 +12,7 @@ router.post('/register', authLimiter, authController.register);
 router.post('/verify-email', authLimiter, authController.verifyEmail);
 router.post('/resend-verification', authLimiter, authController.resendVerification);
 router.post('/login', authLimiter, authController.login);
+router.post('/2fa/verify', authLimiter, authController.verifyTwoFactorLogin);
 router.post('/google', authLimiter, authController.googleLogin);
 router.post('/facebook', authLimiter, authController.facebookLogin);
 router.post('/refresh', authController.refresh);

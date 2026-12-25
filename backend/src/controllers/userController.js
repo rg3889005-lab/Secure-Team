@@ -1,7 +1,11 @@
 'use strict';
 
 const User = require('../models/User');
+const UserSession = require('../models/UserSession');
+const { clearRefreshTokenCookie } = require('../utils/jwt');
 const { log } = require('../services/auditService');
+
+const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // GET /api/users/me
 exports.getProfile = async (req, res) => {
@@ -30,6 +34,12 @@ exports.updateProfile = async (req, res, next) => {
 exports.changePassword = async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ success: false, message: 'Current and new passwords are required.' });
+    }
+    if (String(newPassword).length < 8) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 8 characters long.' });
+    }
     const user = await User.findById(req.user._id).select('+password');
 
     if (!user.password) {
@@ -44,6 +54,11 @@ exports.changePassword = async (req, res, next) => {
     user.password = newPassword;
     user.refreshTokens = []; // Revoke all other sessions
     await user.save();
+    await UserSession.updateMany(
+      { user: user._id, isRevoked: false },
+      { isRevoked: true, revokedAt: new Date(), revokedReason: 'password_changed' }
+    );
+    clearRefreshTokenCookie(res);
 
     await log({ actor: req.user._id, actorEmail: req.user.email, action: 'user:password_changed', req });
 
@@ -60,7 +75,7 @@ exports.searchUsers = async (req, res, next) => {
     const query = { isActive: true, isSuspended: false };
 
     if (q && q.trim()) {
-      const searchRegex = new RegExp(q.trim(), 'i');
+      const searchRegex = new RegExp(escapeRegex(q.trim()), 'i');
       query.$or = [
         { name: searchRegex },
         { email: searchRegex },

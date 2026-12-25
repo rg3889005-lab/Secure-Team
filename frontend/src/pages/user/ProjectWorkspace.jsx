@@ -26,7 +26,10 @@ import {
   Upload,
   Download,
   RefreshCw,
-  XCircle
+  XCircle,
+  Copy,
+  Check,
+  Link2
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSocket } from '../../contexts/SocketContext';
@@ -74,6 +77,8 @@ export default function ProjectWorkspace() {
   const [sendingInvite, setSendingInvite] = useState(false);
   const [resendingInviteId, setResendingInviteId] = useState(null);
   const [pendingInvites, setPendingInvites] = useState([]);
+  const [inviteResult, setInviteResult] = useState(null);
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
 
   // Settings tab state
   const [editForm, setEditForm] = useState({
@@ -282,7 +287,42 @@ export default function ProjectWorkspace() {
     }
   };
 
-  // Invite Member via Email
+  const closeInviteModal = () => {
+    setShowInviteModal(false);
+    setInviteResult(null);
+    setCopiedInviteLink(false);
+    setInviteEmail('');
+    setInviteRole('member');
+  };
+
+  const handleCopyInviteLink = async (url) => {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedInviteLink(true);
+      toast.success('Invitation link copied to clipboard!');
+      setTimeout(() => setCopiedInviteLink(false), 2500);
+    } catch {
+      // Fallback for older browsers / restricted clipboard contexts
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        setCopiedInviteLink(true);
+        toast.success('Invitation link copied to clipboard!');
+        setTimeout(() => setCopiedInviteLink(false), 2500);
+      } catch {
+        toast.error('Please select and copy the link manually.');
+      }
+      document.body.removeChild(textarea);
+    }
+  };
+
+  // Invite Member via Email (with in-app notification & shareable link when email is unavailable)
   const handleSendInvite = async (e) => {
     e.preventDefault();
     const cleanEmail = inviteEmail.trim().toLowerCase();
@@ -297,11 +337,26 @@ export default function ProjectWorkspace() {
         email: cleanEmail,
         role: inviteRole,
       });
-      toast.success(res.data?.message || 'Project invitation email sent successfully!');
-      setShowInviteModal(false);
-      setInviteEmail('');
-      setInviteRole('member');
       fetchPendingInvites();
+
+      const emailSent = res.data?.emailSent !== false;
+      if (emailSent) {
+        toast.success(res.data?.message || 'Project invitation email sent successfully!');
+        closeInviteModal();
+      } else {
+        // Keep modal open so leader sees transparent status & can copy the invite link
+        setInviteResult({
+          recipientEmail: res.data?.data?.recipientEmail || cleanEmail,
+          role: res.data?.data?.role || inviteRole,
+          inviteUrl: res.data?.data?.inviteUrl || '',
+          emailError: res.data?.emailError || 'Email delivery is not configured on this server yet.',
+          recipientRegistered: Boolean(res.data?.recipientRegistered ?? res.data?.data?.recipientRegistered),
+        });
+        toast(res.data?.message || 'Invitation created in-app. Email was not sent.', {
+          icon: '⚠️',
+          duration: 6000,
+        });
+      }
     } catch (err) {
       const code = err.response?.data?.code;
       let msg = err.response?.data?.message;
@@ -325,8 +380,24 @@ export default function ProjectWorkspace() {
     setResendingInviteId(invitationId);
     try {
       const res = await invitationService.resendInvitation(invitationId);
-      toast.success(res.data?.message || 'Project invitation email sent successfully!');
       fetchPendingInvites();
+
+      if (res.data?.emailSent === false) {
+        setInviteResult({
+          recipientEmail: res.data?.data?.recipientEmail || recipientEmail,
+          role: res.data?.data?.role || 'member',
+          inviteUrl: res.data?.data?.inviteUrl || '',
+          emailError: res.data?.emailError || 'Email delivery is not configured on this server yet.',
+          recipientRegistered: Boolean(res.data?.recipientRegistered ?? res.data?.data?.recipientRegistered),
+        });
+        setShowInviteModal(true);
+        toast(res.data?.message || 'Invite link refreshed. Email was not sent.', {
+          icon: '⚠️',
+          duration: 6000,
+        });
+      } else {
+        toast.success(res.data?.message || 'Project invitation email sent successfully!');
+      }
     } catch (err) {
       const code = err.response?.data?.code;
       let msg = err.response?.data?.message;
@@ -1703,13 +1774,142 @@ export default function ProjectWorkspace() {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-                Invite Team Member
+                {inviteResult ? 'Invitation Created' : 'Invite Team Member'}
               </h3>
-              <button onClick={() => setShowInviteModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
+              <button onClick={closeInviteModal} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
                 <X size={20} />
               </button>
             </div>
 
+            {inviteResult ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  padding: '12px 14px',
+                  background: 'rgba(16, 185, 129, 0.1)',
+                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                  borderRadius: 'var(--radius)',
+                  color: 'var(--success)',
+                  fontSize: '0.85rem',
+                  lineHeight: 1.45
+                }}>
+                  <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <div>
+                    <strong>{inviteResult.recipientEmail}</strong> has a pending invitation ({inviteResult.role === 'team-leader' ? 'Team Leader' : 'Member'}).
+                    {inviteResult.recipientRegistered
+                      ? ' An in-app notification was sent to their account.'
+                      : ' Once they sign in or register with this email, they can accept it.'}
+                  </div>
+                </div>
+
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  padding: '10px 14px',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  borderRadius: 'var(--radius)',
+                  color: '#d97706',
+                  fontSize: '0.8rem',
+                  lineHeight: 1.45
+                }}>
+                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    <strong>Email not sent:</strong> {inviteResult.emailError} Share the secure 48-hour invite link below instead.
+                  </span>
+                </div>
+
+                {inviteResult.inviteUrl && (
+                  <div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                      <Link2 size={14} /> Shareable Invitation Link (expires in 48h)
+                    </label>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        type="text"
+                        readOnly
+                        value={inviteResult.inviteUrl}
+                        onFocus={(e) => e.target.select()}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          padding: '9px 12px',
+                          background: 'var(--bg-input)',
+                          border: '1px solid var(--border)',
+                          borderRadius: 'var(--radius)',
+                          color: 'var(--text)',
+                          fontSize: '0.8rem',
+                          fontFamily: 'monospace',
+                          outline: 'none'
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleCopyInviteLink(inviteResult.inviteUrl)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '9px 14px',
+                          background: copiedInviteLink ? 'var(--success)' : 'var(--primary)',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 'var(--radius)',
+                          fontWeight: 600,
+                          fontSize: '0.8rem',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {copiedInviteLink ? <Check size={15} /> : <Copy size={15} />}
+                        {copiedInviteLink ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInviteResult(null);
+                      setCopiedInviteLink(false);
+                      setInviteEmail('');
+                    }}
+                    style={{
+                      padding: '9px 16px',
+                      background: 'transparent',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--radius)',
+                      color: 'var(--text-muted)',
+                      cursor: 'pointer',
+                      fontSize: '0.85rem'
+                    }}
+                  >
+                    Invite Another
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeInviteModal}
+                    style={{
+                      padding: '9px 18px',
+                      background: 'var(--primary)',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: 'var(--radius)',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      fontSize: '0.85rem'
+                    }}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={handleSendInvite} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
@@ -1761,7 +1961,7 @@ export default function ProjectWorkspace() {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
                 <button
                   type="button"
-                  onClick={() => setShowInviteModal(false)}
+                  onClick={closeInviteModal}
                   style={{
                     padding: '9px 16px',
                     background: 'transparent',
@@ -1794,6 +1994,7 @@ export default function ProjectWorkspace() {
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

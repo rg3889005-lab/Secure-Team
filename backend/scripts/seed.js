@@ -40,18 +40,24 @@ const seedData = async () => {
     }
 
     // Check if admin user exists
-    let admin = await User.findOne({ email: 'admin@workspace.com' });
+    const adminEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@workspace.com').toLowerCase().trim();
+    let admin = await User.findOne({ email: adminEmail });
     if (!admin) {
+      const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || (process.env.NODE_ENV !== 'production' ? 'AdminPassword123!' : null);
+      if (!adminPassword) {
+        console.error('INITIAL_ADMIN_PASSWORD must be set when seeding in production.');
+        process.exit(1);
+      }
       console.log('Creating Default System Administrator...');
       admin = await User.create({
         name: 'System Administrator',
-        email: 'admin@workspace.com',
-        password: 'AdminPassword123!',
+        email: adminEmail,
+        password: adminPassword,
         role: 'admin',
         isEmailVerified: true,
         department: 'Engineering',
       });
-      console.log('Admin user created: admin@workspace.com / AdminPassword123!');
+      console.log(`Admin user created for ${adminEmail} (password hidden for security).`);
     } else {
       console.log('Admin user already exists.');
     }
@@ -64,6 +70,7 @@ const seedData = async () => {
         name: 'Core Infrastructure Overhaul',
         description: 'Complete migration of workspace communication services to high-reliability Socket.IO & MongoDB clusters.',
         owner: admin._id,
+        teamLeader: admin._id,
         members: [{ user: admin._id, role: 'owner' }],
         status: 'active',
         priority: 'high',
@@ -108,9 +115,7 @@ const seedData = async () => {
 
     console.log('\n===========================================');
     console.log('✅ SEEDING COMPLETE');
-    console.log('Default Admin Login:');
-    console.log('  Email:    admin@workspace.com');
-    console.log('  Password: AdminPassword123!');
+    console.log(`Admin Email: ${adminEmail}`);
     console.log('===========================================\n');
 
     process.exit(0);

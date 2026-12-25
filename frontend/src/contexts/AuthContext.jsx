@@ -57,6 +57,17 @@ export const AuthProvider = ({ children }) => {
 
   const login = useCallback(async (credentials) => {
     const res = await authService.login(credentials);
+    if (res.data?.requiresTwoFactor) {
+      return { requiresTwoFactor: true, challengeToken: res.data.challengeToken, message: res.data.message };
+    }
+    const { accessToken: token, user: userData } = res.data;
+    setToken(token);
+    setUser(userData);
+    return userData;
+  }, [setToken]);
+
+  const completeTwoFactorLogin = useCallback(async ({ challengeToken, code }) => {
+    const res = await authService.verifyTwoFactor({ challengeToken, code });
     const { accessToken: token, user: userData } = res.data;
     setToken(token);
     setUser(userData);
@@ -105,6 +116,7 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',
     login,
+    completeTwoFactorLogin,
     register,
     googleLogin,
     facebookLogin,
