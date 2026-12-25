@@ -169,7 +169,7 @@ export default function Login() {
           </div>
         )}
         <div>
-          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+          <label htmlFor="login-email" style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
             Email Address
           </label>
           <div style={{
@@ -184,7 +184,10 @@ export default function Login() {
           }}>
             <Mail size={18} style={{ color: 'var(--text-muted)' }} />
             <input
+              id="login-email"
+              name="email"
               type="email"
+              autoComplete="email"
               required
               placeholder="you@company.com"
               value={formData.email}
@@ -204,7 +207,7 @@ export default function Login() {
 
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)' }}>
+            <label htmlFor="login-password" style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)' }}>
               Password
             </label>
             <Link
@@ -226,7 +229,10 @@ export default function Login() {
           }}>
             <Lock size={18} style={{ color: 'var(--text-muted)' }} />
             <input
+              id="login-password"
+              name="password"
               type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
               required
               placeholder="••••••••"
               value={formData.password}
