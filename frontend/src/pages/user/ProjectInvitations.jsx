@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Mail,
@@ -45,9 +45,13 @@ export default function ProjectInvitations() {
     fetchInvitations();
   }, [fetchInvitations]);
 
-  // Handle URL token direct execution
+  // Handle URL token direct execution (guarded to prevent duplicate calls under React StrictMode)
+  const handledTokenRef = useRef(null);
   useEffect(() => {
     if (!urlToken || !urlAction) return;
+    const actionKey = `${urlToken}:${urlAction}`;
+    if (handledTokenRef.current === actionKey) return;
+    handledTokenRef.current = actionKey;
 
     const handleDirectAction = async () => {
       try {

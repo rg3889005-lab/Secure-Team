@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { User, Mail, Lock, Building, ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import SocialAuthButtons from '../../components/auth/SocialAuthButtons';
@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -61,6 +62,7 @@ export default function Register() {
       navigate('/login', {
         replace: true,
         state: {
+          from: location.state?.from,
           registeredEmail: formData.email.trim(),
           successNotice: 'Account created successfully! Please sign in with your credentials.',
         },

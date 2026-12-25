@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -9,6 +9,18 @@ export default function SocialAuthButtons({ actionText = 'Continue' }) {
   const { googleLogin, facebookLogin } = useAuth();
   const { isDark } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const getPostAuthPath = useCallback(
+    (user) => {
+      const fromPath = location.state?.from?.pathname
+        ? `${location.state.from.pathname}${location.state.from.search || ''}`
+        : null;
+      if (fromPath) return fromPath;
+      return user.role === 'admin' ? '/admin' : '/dashboard';
+    },
+    [location.state]
+  );
 
   const googleBtnRef = useRef(null);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -47,18 +59,14 @@ export default function SocialAuthButtons({ actionText = 'Continue' }) {
       setGoogleLoading(true);
       const user = await googleLogin(credential);
       toast.success(`Welcome, ${user.name || 'User'}!`);
-      if (user.role === 'admin') {
-        navigate('/admin', { replace: true });
-      } else {
-        navigate('/dashboard', { replace: true });
-      }
+      navigate(getPostAuthPath(user), { replace: true });
     } catch (err) {
       const msg = err.response?.data?.message || 'Google sign-in failed. Please try again.';
       toast.error(msg);
     } finally {
       setGoogleLoading(false);
     }
-  }, [googleLogin, navigate]);
+  }, [googleLogin, navigate, getPostAuthPath]);
 
   // Render official Google Identity Services button (opens native OAuth popup reliably)
   const renderGoogleButton = useCallback(() => {
@@ -173,11 +181,7 @@ export default function SocialAuthButtons({ actionText = 'Continue' }) {
                 userID: response.authResponse.userID,
               });
               toast.success(`Welcome, ${user.name || 'User'}!`);
-              if (user.role === 'admin') {
-                navigate('/admin', { replace: true });
-              } else {
-                navigate('/dashboard', { replace: true });
-              }
+              navigate(getPostAuthPath(user), { replace: true });
             } catch (err) {
               const msg = err.response?.data?.message || 'Facebook sign-in failed.';
               toast.error(msg);
