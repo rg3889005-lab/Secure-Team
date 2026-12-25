@@ -25,6 +25,9 @@ Legend: `[DONE-CODE]` Implemented in source (awaiting local CLI lint/build/test 
 | 7 | Visual Workflow Automation (React Flow / BullMQ) & Web Push | `[BLOCKED]` | Requires installing packages + Redis worker |
 | 8 | Subscription Entitlements (Stripe/Razorpay test webhooks) | `[PARTIAL]` | `Organization.subscription` entitlements modeled; payment webhooks need keys |
 | 9 | Enterprise Sidebar & Navigation, Security Center, Orgs, AI, 2FA/Sessions UI | `[VERIFIED]` | Responsive light/dark UI; `oxlint` 0 errors, `vite build` passed |
-| 10 | OpenAPI 3.0.3 spec, `/ready`, `/api/v1`, Docker Compose, GitHub Actions CI, Security Docs | `[VERIFIED]` | `/health`, `/ready`, `/api/docs/openapi.json`, `X-Request-Id` & CORS verified |
+| 10 | OpenAPI 3.0.3 spec, `/ready`, `/api/v1`, Docker Compose, GitHub Actions CI, Security Docs | `[VERIFIED]` | PR #1 open; CI Run #3 **green** (`frontend` + `backend-audit` passed); Vercel Preview Ready |
+| 10 | Type-preserving EJSON backup & restore (`backup-db.js`, `restore-db.js`) | `[VERIFIED]` | 165 docs / 19 collections / 74 indexes restored to isolated DB with exact `ObjectId`/`Date` types |
+| 10 | Frontend bundle code splitting (`React.lazy` + `Suspense`) & Zod v4 upgrade | `[VERIFIED]` | Initial JS cut from 1,117 kB → 439 kB (61% smaller, 0 chunk warnings); **0 backend + 0 frontend npm CVEs** |
+| 10 | Safe PWA Service Worker (`frontend/public/sw.js`) & `EnterpriseModules.jsx` readiness page | `[VERIFIED]` | Caches static shell only (never `/api/*` or tokens); built cleanly in 1.95s |
 | — | End-to-End Encrypted Messaging (Double Ratchet) | `[BLOCKED]` | Disabled pending audited E2EE library & security review |
 | — | WebAuthn Passkeys / SAML SSO / Third-Party OAuth Integrations | `[BLOCKED]` | Requires extra packages & external IdP credentials |

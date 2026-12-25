@@ -17,13 +17,14 @@ import {
   Inbox,
   X,
   Building2,
-  ShieldAlert
+  ShieldAlert,
+  Blocks
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSocket } from '../../contexts/SocketContext';
 
 export default function Sidebar({ mobileOpen = false, onClose }) {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const { connected } = useSocket();
 
   const userNavItems = [
@@ -36,6 +37,7 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },
     { name: 'Files & Media', path: '/files', icon: FolderOpen },
     { name: 'AI Copilot', path: '/ai', icon: Sparkles },
+    { name: 'Enterprise Modules', path: '/enterprise', icon: Blocks },
     { name: 'My Profile', path: '/profile', icon: User },
   ];
 
